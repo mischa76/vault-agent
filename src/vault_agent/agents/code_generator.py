@@ -515,6 +515,19 @@ keyed on a number), or a source row that arrived before its hub's. The severity 
 a warning here is a vault with links that lead nowhere.
 """
 
+# C94 (a): what a blank key does, in every project with a hub.
+BLANK_KEYS_README = """
+## Blank keys
+
+AutomateDV trims every key before it hashes it and treats what is left empty as no key: a
+business key of blanks hashes like a NULL, and a hub, link or satellite loads no row without its
+key. A hub's own blank key is therefore not in the hub, nor are that source row's satellite rows —
+a blank key counts as a missing one, the vault invents no value for it. A link participant that
+is missing — NULL, or blank in a text column — is set to its hub's zero key (`-2`) before hashing,
+where the stage declares `null_columns`, so the link row stays; the stage keeps the original in
+`<COLUMN>_ORIGINAL`, which is NULL for a blank participant as well.
+"""
+
 
 def link_key_tests(model: DVModel, metadata: dict[str, Any]) -> str | None:
     """C91 (b): a dbt `relationships` test per participation of every generated link — the
@@ -573,13 +586,15 @@ def generator_scaffolding(
     checked by two generated tests each; a project without one comes back unchanged. C59: a run
     that tracks deliveries gets the README section that says what the tables can tell. C91 (b):
     given the ``model``, a project with links gets a `relationships` test per participation and
-    the README section that says what its warning means."""
+    the README section that says what its warning means. C94 (a): a project with a hub gets the
+    section that says what a blank key does."""
     from vault_agent.delivery_tracking import METADATA_KEY, README_SECTION
 
     load_order_tests = effectivity_load_order_tests(metadata.get("satellites") or {})
     tracked = METADATA_KEY in metadata  # C59 (ADR-0022): the run tracks deliveries
     link_keys = link_key_tests(model, metadata) if model is not None else None
-    if not load_order_tests and not tracked and link_keys is None:
+    has_hubs = bool(metadata.get("hubs"))
+    if not load_order_tests and not tracked and link_keys is None and not has_hubs:
         return scaffolding
     out = dict(scaffolding)
     if load_order_tests:
@@ -590,6 +605,8 @@ def generator_scaffolding(
     if link_keys is not None:
         out[LINK_KEY_TESTS_PATH] = link_keys
         out["README.md"] = out["README.md"] + LINK_KEYS_README
+    if has_hubs:
+        out["README.md"] = out["README.md"] + BLANK_KEYS_README
     return out
 
 

@@ -191,6 +191,7 @@ def satellite_grain_gap(
     if not unique_keys:
         return None
     derived = stage_meta.get("derived_columns") or {}
+    expression_reads = stage_meta.get("expression_reads") or {}
     renamed = {
         normalize_identifier(k): normalize_identifier(v) for k, v in (aliases or {}).items()
     }
@@ -199,6 +200,9 @@ def satellite_grain_gap(
         value = derived.get(column)
         if isinstance(value, dict):
             value = value.get("source_column")
+        reads = expression_reads.get(column)
+        if reads and len(reads) == 1:
+            value = reads[0]  # C94: a generator expression over one column stands for it
         name = normalize_identifier(str(value if value else column))
         name = renamed.get(name, name)
         return stands_for.get(name, name)

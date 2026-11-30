@@ -1499,6 +1499,16 @@ def null_safe_type(declared: str) -> bool:
     return _type_base(declared) in NULL_SAFE_TYPES
 
 
+# C94: the null-safe types that hold text — a key of one of these can be blank, which AutomateDV's
+# standardisation (`NULLIF(UPPER(TRIM(…)), '')`) hashes like a NULL.
+CHARACTER_TYPES = NULL_SAFE_TYPES - {"int", "integer", "bigint", "smallint", "tinyint"}
+
+
+def character_type(declared: str) -> bool:
+    """C94: True when a declared type (with or without a length) is a character type."""
+    return _type_base(declared) in CHARACTER_TYPES
+
+
 # WP121 (C54): the declared types PostgreSQL defines no equality for — measured on 16.15 with
 # `SELECT NULL::t UNION SELECT NULL::t` (2026-11-08). AutomateDV's satellite merges its ghost
 # record by `UNION`, so a payload column of one of these fails the model; the stage casts it to

@@ -28,6 +28,7 @@ from vault_agent.rules.dv2_rules import (
     RAW_SOURCE_PREFIX,
     RoleParticipant,
     canonical_hub_key_column,
+    character_type,
     construct_base_name,
     construct_binds_to_source_table,
     hub_binds_to_source_table,
@@ -686,6 +687,32 @@ def null_optional_columns(
     return columns
 
 
+def blank_key_columns(
+    spec: StagingSpec,
+    relation: SourceTable | None,
+    declared: dict[str, SourceTable] | None = None,
+) -> list[str]:
+    """C94: of the stage columns WP83 zero-keys (`null_optional_columns`), those of a character
+    type — a participant that can be blank. AutomateDV's `null_columns` replaces a NULL only; a
+    blank participant hashes like a NULL (its standardisation trims and turns '' into NULL), so its
+    hub key is NULL and the link drops the row where a NULL one stays on the zero key. The stage
+    turns these blank before `null_columns` reads them (`_blank_keys_missing`). An integer column
+    cannot be blank; a group whose column counts do not line up is left as it was."""
+    if not spec.bound or relation is None or not spec.null_groups:
+        return []
+    types = {normalize_identifier(c.name): c.type for c in relation.column_refs}
+    columns: list[str] = []
+    for stage_columns, relation_columns, _hub in spec.null_groups:
+        group = _group_types(spec, stage_columns, relation_columns, types, declared)
+        if group is None or len(group) != len(stage_columns):
+            continue
+        columns.extend(
+            c for c, t in zip(stage_columns, group, strict=True)
+            if character_type(t) and c not in columns
+        )
+    return columns
+
+
 _INTEGER_TYPES = frozenset({"int", "integer", "bigint", "smallint", "tinyint"})
 
 
@@ -1177,6 +1204,36 @@ def _text_casts(
     return cast
 
 
+_PLAIN_COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
+
+
+def _blank_keys_missing(
+    derived: dict[str, str | dict[str, Any]],
+    blank_columns: list[str] | None,
+    profile: PlatformProfile,
+) -> tuple[dict[str, str | dict[str, Any]], dict[str, list[str]]]:
+    """C94: each zero-keyed participant of a character type (`blank_key_columns`) derived under its
+    own name as ``NULLIF(TRIM(CAST(<col> AS <text>)), '')`` — AutomateDV's own trim, without the
+    upper-casing — so that a blank participant is a NULL when `null_columns` reads it (AutomateDV
+    derives before it nulls) and lands on the zero key like a NULL one. A column the stage already
+    derives (an alias, a role's column) is wrapped around its derivation; a reserved one is left as
+    it is (WP79's escaping form takes a column, not an expression). Returns the derived columns and,
+    per wrapped column, the relation column it reads. No such column: ``derived`` unchanged, the
+    output byte-identical."""
+    if not blank_columns:
+        return derived, {}
+    out = dict(derived)
+    reads: dict[str, list[str]] = {}
+    for column in blank_columns:
+        current = out.get(column, column)
+        if isinstance(current, dict) or is_reserved_column(column):
+            continue
+        out[column] = f"NULLIF(TRIM(CAST({current} AS {profile.text_type})), '')"
+        if _PLAIN_COLUMN.fullmatch(current):
+            reads[column] = [current]
+    return out, reads
+
+
 # WP123 (C61): the suffix of the derived column a hashdiff reads in place of a payload column.
 CASE_PRESERVING_SUFFIX = "__CS"
 
@@ -1222,14 +1279,17 @@ def render_stage_model(
     relation_columns: list[str] | None = None,
     null_columns: list[str] | None = None,
     text_columns: list[str] | None = None,
+    blank_columns: list[str] | None = None,
 ) -> str:
     """Render one AutomateDV ``stage`` model (the pattern verified by demo/bank_postgres).
     ``profile`` (WP79) supplies the physical spelling of an escaped reserved column; the
-    default platform's when omitted; ``relation_columns`` the bound relation's declared columns."""
+    default platform's when omitted; ``relation_columns`` the bound relation's declared columns;
+    ``blank_columns`` (C94) the zero-keyed participants a blank must reach the zero key from."""
     profile = profile or platform_profile(DEFAULT_TARGET_PLATFORM)
     derived, hashed = _reserved_rewrite(spec, profile, relation_columns)
     derived = _text_casts(derived, text_columns, profile)  # WP121
     derived, hashed = _case_preserving_hashdiffs(derived, hashed, profile)  # WP123
+    derived, blank_reads = _blank_keys_missing(derived, blank_columns, profile)  # C94
     # C59: AutomateDV's constant form, `!value`
     derived = {**derived, **{name: "!" + value for name, value in spec.constants.items()}}
     binding = "declared source schema" if spec.bound else "inferred — see review queue"
@@ -1238,6 +1298,15 @@ def render_stage_model(
         f"'{spec.base}'.",
         "-- Computes the hash keys / hashdiffs the raw-vault models reference and passes",
         f"-- the source columns through (source binding: {binding}).",
+    ]
+    if blank_reads:
+        lines.append(
+            "-- A blank participant is a missing one (C94): it is made NULL before null_columns,"
+        )
+        lines.append(
+            "-- so it lands on the zero key like a NULL; its <COLUMN>_ORIGINAL is then NULL too."
+        )
+    lines += [
         "{{ config(materialized='view') }}",
         "{%- set yaml_metadata -%}",
     ]
@@ -1306,6 +1375,7 @@ def _stage_metadata(
     relation_columns: list[str] | None = None,
     null_columns: list[str] | None = None,
     text_columns: list[str] | None = None,
+    blank_columns: list[str] | None = None,
 ) -> dict[str, object]:
     profile = profile or platform_profile(DEFAULT_TARGET_PLATFORM)
     derived_columns, hashed_columns = _reserved_rewrite(spec, profile, relation_columns)  # WP79
@@ -1323,6 +1393,11 @@ def _stage_metadata(
             continue
         column = name.removesuffix(CASE_PRESERVING_SUFFIX)
         reads[name] = reads.get(column, [column])
+    derived_columns, blank_reads = _blank_keys_missing(
+        derived_columns, blank_columns, profile
+    )  # C94
+    for name, columns in blank_reads.items():
+        reads[name] = columns
     for constant, literal in spec.constants.items():  # C59: a constant reads no column
         derived_columns[constant] = "!" + literal
         reads[constant] = []
@@ -2073,16 +2148,24 @@ def build_staging(
             return []
         return [normalize_identifier(c.name) for c in table.column_refs if lacks_equality(c.type)]
 
+    def blank_columns(spec: StagingSpec) -> list[str]:
+        """C94: the zero-keyed participants of a character type."""
+        return blank_key_columns(
+            spec, declared_tables.get(normalize_identifier(spec.source_model)), declared_tables
+        )
+
     models = {
         name: render_stage_model(
-            spec, profile, relation_columns(spec), null_columns(spec), text_columns(spec)
+            spec, profile, relation_columns(spec), null_columns(spec), text_columns(spec),
+            blank_columns(spec),
         )
         for name, spec in specs.items()
     }
     models.update(translations)
     metadata = {
         name: _stage_metadata(
-            spec, profile, relation_columns(spec), null_columns(spec), text_columns(spec)
+            spec, profile, relation_columns(spec), null_columns(spec), text_columns(spec),
+            blank_columns(spec),
         )
         for name, spec in specs.items()
     }

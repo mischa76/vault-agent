@@ -40,3 +40,13 @@ there: a stage bound to a column of another meaning (an alias onto an id where t
 keyed on a number), or a source row that arrived before its hub's. The severity is `warn`:
 `dbt build` goes on and reports `WARN` with the number of rows — read it, a green build with
 a warning here is a vault with links that lead nowhere.
+
+## Blank keys
+
+AutomateDV trims every key before it hashes it and treats what is left empty as no key: a
+business key of blanks hashes like a NULL, and a hub, link or satellite loads no row without its
+key. A hub's own blank key is therefore not in the hub, nor are that source row's satellite rows —
+a blank key counts as a missing one, the vault invents no value for it. A link participant that
+is missing — NULL, or blank in a text column — is set to its hub's zero key (`-2`) before hashing,
+where the stage declares `null_columns`, so the link row stays; the stage keeps the original in
+`<COLUMN>_ORIGINAL`, which is NULL for a blank participant as well.

@@ -154,7 +154,12 @@ async def test_the_generator_and_the_rebind_leave_the_stage_on_the_carried_relat
     source = str(meta["source_model"])
     assert "Product" in source and "ProductVendor" not in source
     # the named column itself, not WP95's alias onto the vendor's unit
-    assert meta["derived_columns"]["SIZE_UNITMEASURECODE"] == "SIZEUNITMEASURECODE"
+    # C94: the role's column is a zero-keyed character participant — derived blank-as-missing,
+    # and it reads the column the rule chose.
+    assert meta["expression_reads"]["SIZE_UNITMEASURECODE"] == ["SIZEUNITMEASURECODE"]
+    assert meta["derived_columns"]["SIZE_UNITMEASURECODE"] == (
+        "NULLIF(TRIM(CAST(SIZEUNITMEASURECODE AS text)), '')"
+    )
     assert [f for f in state.flags if f.kind in BINDING_KINDS and f.asset in (STAGE, LINK)] == []
     assert stage_bindings(state.artifacts.automatedv_yaml["staging"])[STAGE] == "Product"
 

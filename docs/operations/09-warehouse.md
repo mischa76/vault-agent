@@ -115,6 +115,29 @@ as `<KEY>_VIA_<RELATION>` (`ACCOUNTNUMBER_VIA_CUSTOMER`) and the relation's own 
 (WP89, 2026-10-23); when two translations of one stage project the same key name — two hubs keyed on their `Name` in one link — the second and every later one is projected apart the same way (`NAME`, `NAME_VIA_SHIFT`; WP100, 2026-10-30). **Since 2026-11-29 (C93)** a translated key is also projected apart from the key column the same link hashes from the relation itself — `ProductSubcategory.Name` beside `ProductCategory.Name`: before, both hash keys of that link were taken over the translated column, and the link held 4 rows for 37 subcategories, each with its category's key in both places, in every AdventureWorks chain since the hubs are keyed on natural keys (2026-11-15) and with every build green. A view joining several relations whose full `_via_…_and_…` name would exceed the platform's identifier limit (PostgreSQL 63, Databricks 255 — `rules/platforms.py`) is named `stg_<link>_via_<n>_<digest>` instead, the joined relations still listed in its header; any other staging name over the limit is flagged (WP102, 2026-10-31). `metadata/automatedv.yml` records it under the link's staging entry as
 `key_translation`, one entry per join. Where even that short form would not fit — the stage's own name leaves fewer than 13 characters — the view keeps as much of the stage's name as fits and the digest covers the whole name (`stg_business_entity_sales_territory_assignment_det_via_1_d45f39`, 63 characters); the stage's own name is never cut (WP129, 2026-11-15). Since WP39 the join may go one table further than the relation the foreign key names — when that relation has no hub and its key is itself a declared foreign key — and the view is still one LEFT JOIN, to the end table. **Built on PostgreSQL since 2026-09-13** (`demo/fk_links_postgres`); that first build fixed the view's `schema.yml` (not valid YAML before) and the case of two translations in one link (one view, one LEFT JOIN each, `_via_<a>_and_<b>`).
 
+**Missing and blank keys** (WP83, WP86; C94, 2026-11-30). A link participant that may be missing is declared
+in its stage as AutomateDV `null_columns: optional` — when its relation columns are typed integer or character —
+so a NULL becomes the zero key `-2` before hashing and the link row stays on the hub's zero-key row (the hub's own
+`zero_keys_<hub>` view and `stg_<hub>_zero_keys` stage, generated); the original value stays in
+`<COLUMN>_ORIGINAL`. AutomateDV's `null_columns` replaces a NULL only (the pinned version,
+`AUTOMATE_DV_VERSION`), while its hashing trims every key and treats what is
+left empty as no key: a key of blanks hashes like a NULL. **A blank business key counts as a missing one:**
+- *A hub's own key:* the hub loads no row for it, nor do its satellites — the source row is not in the vault, and
+  the generator invents no value for it. AdventureWorks has one: the invariant culture's `CultureID`, six blanks
+  — `hub_culture` holds 7 of the 8 cultures. The generated README says so (section "Blank keys").
+- *A link participant:* since 2026-11-30 the stage derives each zero-keyed participant of a character type as
+  `NULLIF(TRIM(CAST(<column> AS <text>)), '')` under its own name (an alias or a role's column: around its
+  derivation), so a blank participant is a NULL when `null_columns` reads it and the row stays on the zero key, as
+  a NULL one does; its `<COLUMN>_ORIGINAL` is then NULL too. Before, the participant's hash key was NULL and the
+  link dropped the whole row — and the link-key tests (9.2) did not see it, since they read the rows a link has.
+  An integer participant cannot be blank and is left as it was; so is a reserved column name (WP79's escaping
+  form takes a column, not an expression). Measured on PostgreSQL: a copy of `CurrencyRate` with one blank
+  `ToCurrencyCode` gives 13 531 link rows for 13 532 under the stage of release 0.13.0 and 13 532 with one on the
+  zero key under today's; the AdventureWorks demo's project, replayed through today's generator, wraps
+  participants in 42 stages and builds 689 of 689 (WARN=0, second build `INSERT 0 0` throughout) with every hub,
+  link and satellite holding the rows of the shipped build — AdventureWorks has no blank participant. Not
+  measured: Snowflake, Databricks, Fabric (the expression is the one AutomateDV's standardisation uses).
+
 **Relationship-table link** (WP37): a link ratified for a whole table (`Table.*`, 7.5) is
 named `link_<table>` and its stage binds to *that* table — the one relation that carries every
 participation's key — through the same override path a ratified mapping uses, so no

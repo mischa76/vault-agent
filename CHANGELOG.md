@@ -16,6 +16,36 @@ here; tags start with 0.13.0.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-11-30
+
+A patch release with one correction of wrong data: a link participant of blanks dropped its link row, where a
+NULL one is kept on the zero key (C94). Stages with a zero-keyed participant of a character type change; the
+warehouse's rows change only where such a participant is blank — AdventureWorks has none. The generated README
+and the manual now say what a blank key does.
+
+**Verified:** keyless on PostgreSQL — the AdventureWorks demo's project replayed through this release's generator
+builds whole with the same rows in every hub, link and satellite, and a copy of one table with a blank currency
+code keeps every link row. **Not verified:** Snowflake, Databricks, Fabric. The shipped demo is the output of
+0.13.0.
+
+### Fixed
+- **Output-changing: a blank link participant lands on the zero key, as a NULL one does** (C94). AutomateDV's
+  `null_columns` replaces a NULL with the zero key, while its hashing trims every key and treats an empty result as
+  no key: a participant of blanks had a NULL hash key, and the link dropped the whole row. The stage now derives
+  each zero-keyed participant of a character type as `NULLIF(TRIM(CAST(<column> AS <text>)), '')` under its own
+  name, before `null_columns` reads it; its `<COLUMN>_ORIGINAL` is then NULL as well. Integer participants and
+  reserved column names are left as they were. On PostgreSQL a copy of `CurrencyRate` with one blank currency code
+  gives 13 532 link rows for 13 532 (before: 13 531); the AdventureWorks demo's project, replayed, changes 42 stages
+  and builds 689 of 689 with the same rows in every hub, link and satellite (AdventureWorks has no blank
+  participant). Stages with such a participant differ from earlier output; the warehouse's rows differ only where
+  a participant is blank.
+
+### Added
+- **The generated README says what a blank key does** (C94): a section "Blank keys" in every project with a hub —
+  a hub's own blank key is a missing one, not loaded and not invented; a missing participant, NULL or blank, sits
+  on the zero key. Manual 9.3 says the same with the AdventureWorks case (the invariant culture, `hub_culture` 7 of
+  8).
+
 ## [0.13.0] - 2026-11-30
 
 A minor release: the generated output changes. A hub's key is decided from evidence before the modeler runs
