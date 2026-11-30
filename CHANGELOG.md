@@ -12,11 +12,37 @@ output-changing correction is a minor release, never a patch.
 is not the project's.
 
 Versions up to 0.12.2 were released before this repository's present history began and carry no tag
-here; tags start with the next release.
+here; tags start with 0.13.0.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+A minor release: the generated output changes. A hub's key is decided from evidence before the modeler runs
+(ADR-0021), hashdiffs keep the letter case, and every link's hub keys are tested against their hubs. **Two
+corrections change the rows of a generated vault for unchanged inputs:** a link between two hubs keyed on a
+same-named column hashed both from one column (C93), and a bridge through a zero-keyed hub paired every missing
+participant with every other (C92) — both had built green; rebuild what was generated before. New and opt-in:
+delivery tracking (ADR-0022). The workbench infers keys, asks the contested hub keys, follows a run that is
+answered in the terminal, and carries a long list of fixes.
+
+**Verified live:** paid AdventureWorks chains from 2026-11-14 to 2026-11-30 through the CLI and the workbench; the
+last one is the shipped demo, whose final project builds whole on PostgreSQL — 689 of 689, no warning, no
+hand-written view, a second build inserting nothing; delivery tracking ran on the chain of 2026-11-29. **Built
+on PostgreSQL from a stored run, without a paid run through the changed code:** the bridge correction. **Keyless
+only, no live case yet:** a link renamed off a hub's stage (WP135), the re-bind under another naming profile
+(C89), a translated stage accepted at sign-off. **Not built on Databricks:** anything new in this release.
+
 ### Added
+- **Delivery tracking** (C59, ADR-0022): `run --track-deliveries` — in the workbench the project setting
+  *track deliveries* — generates a tracking table per satellite on AutomateDV's `xts` macro, one row per key and
+  load that delivered it (`models/raw_vault/xts_<satellite>.sql`), and a last-seen view per hub or link
+  (`models/business_vault/last_seen_<hub or link>.sql`): first and last load that delivered a key, the number of
+  loads, the satellite's latest load and the first load that came without the key. Before, a key its source no
+  longer delivered read as current for ever and nothing said when it was last delivered. Off by default — every
+  output is what it was; an extension keeps the choice of the vault it extends. A missing key is a deleted key
+  only where the source delivers in full; the view says „not delivered since". One `deliveries_tracked`
+  disclosure per run. Built on PostgreSQL (manual 9.8); not on Databricks.
 - The workbench's diagrams print and save (WP143, C49): every diagram tile of the Model perspective has
   „print" — the picture drawn light on a sheet of its own, with its title and the run, through the browser's
   print dialog — and „svg", the same picture as a well-formed SVG file with text labels.
@@ -43,8 +69,29 @@ here; tags start with the next release.
 - Effectivity satellites in a generated project come with two dbt tests each — at most one open relationship per
   driving key, no record ending before it starts — and a README note that batches must be loaded in load order
   (WP124, C62). AutomateDV's effectivity satellite assumes that order; loaded in reverse it left two owners open.
+- **Output-changing: a test per link participation** (C91): a project with links gets
+  `models/raw_vault/link_keys.yml` — one dbt `relationships` test per participation, the link's hub key against
+  the hub — and a README section that says what its warning means. A link key that is no row of its hub joins
+  nothing; two such defects had built green (a sign-off alias onto a column of another meaning, and C93 below).
+  Severity `warn`: the build goes on and reports the rows. Every existing project's build gains these tests (118
+  on the AdventureWorks chain's fifth project, 1.4 s on PostgreSQL); a project without links is unchanged.
+- The sign-off says what an alias must mean (C91): beside the alias field of the workbench's *Stage bindings*
+  section and before the terminal's binding prompt — an alias must name a column of the same meaning as the stage
+  column; an id where the hub is keyed on a number is accepted, builds and joins no hub row, and only the build's
+  link-key tests then warn. The check itself is unchanged.
 
 ### Changed
+- The workbench's start asks once (C55). A run had been started with another requirements document than the
+  one selected before; the cause was not found. "Run the generator" now lists what the run will read — the
+  requirements document, the source schema or that there is none, the profiling evidence, the run it
+  extends, the platform — and the models are called only by "Start the run". The list, the selects and the
+  request are built from one value. A line is added where the names disagree and another file of the
+  project shows it: a schema or profile named like another requirements document
+  (`production_source_schema.yml` beside a selected `hr_requirements.md` while `production_requirements.md`
+  exists), or a file of the same kind named like the selected one. A hint, never a refusal. A choice whose
+  file is no longer listed is shown and sent as no choice.
+- The start form's selects keep to their cells (C55): in three narrow columns they lay over one another and
+  a long file name was cut off under its neighbour. The requirements document has a line of its own.
 - **Output-changing for a run with the Business Vault on: a proposed bridge is one decision per link pair
   and shared hub** (WP144, C53 option (a)), not one per path. The paths of a pair differ only in their ends;
   the `bridge_proposed` item names them all, the answer stays by path (`--bridge "<path>"`), and a pair left
@@ -60,11 +107,13 @@ here; tags start with the next release.
   `add` for what adds (the attach controls are buttons now, with a „+"), `danger` for everything that
   destroys — the small per-file and per-run deletes included —, `ghost` for navigation. The error colour
   moves to a red clearly apart from the accent.
-- The shipped workbench demo (`demo/workbench-adventureworks/`) is regenerated under ADR-0021: five runs of 2026-11-15, hubs on
-  natural keys (`hub_product` on `ProductNumber`; 15 of 40 hubs on a single `…ID` column, 28 before). Its last project
-  builds whole on PostgreSQL (PASS=575 of 575, a second build inserts nothing) once two hand views exist for the
-  stages no rule could bind. A first chain of that day shipped the bill-of-materials link unbuildable (C67–C69, fixed
-  by WP131–WP133); it and the demo of 2026-10-23 are in the git history.
+- The shipped workbench demo (`demo/workbench-adventureworks/`) is regenerated: five runs of 2026-11-30, hubs on
+  natural keys (ADR-0021: `hub_product` on `ProductNumber`; 14 of 39 hubs on a single `…ID` column). Its last project
+  builds whole on PostgreSQL — PASS=689 of 689, no warning, a second build inserts nothing — and needs **no
+  hand-written view**: the one key the source does not declare (`WorkOrderRouting.ProductID`) was inferred from the
+  data and allowed at the resolution checkpoint. The demo of 2026-11-15 needed two hand views and carried the
+  subcategory link of C93 (4 rows for 37); it, a first chain of that day and the demo of 2026-10-23 are in the git
+  history.
 - A translation over a declared foreign key is a disclosure in the review queue, no longer one decision per key
   (WP128, ADR-0013's note of 2026-11-14). The decision per key remains where the key was inferred from data or a
   homonym stands beside it. With hubs on natural keys (WP125) the translation is the ordinary case; confirming each
@@ -80,6 +129,134 @@ here; tags start with the next release.
   `_issue` (`tests/test_c44_gate_count_pinned.py`): a drifted number or a missing catalogue row fails the suite.
 
 ### Fixed
+- **Output-changing: a link between two hubs keyed on a same-named column hashes each from its own column**
+  (C93). Where a link's stage carries one hub's key itself and reaches the other hub through a key translation,
+  and both keys have one name — `ProductSubcategory.Name` beside `ProductCategory.Name` — the stage took both hash
+  keys over the translated column. The link held one row per category instead of one per subcategory (4 for 37 on
+  AdventureWorks), each with the category's key in both places, and every build was green. It showed in every
+  AdventureWorks chain since hubs are keyed on natural keys (WP125). The translated key is now projected apart
+  before anything is hashed over it, in the link's stage and in a link satellite's own stage. Built on PostgreSQL:
+  37 rows, every pair the source's.
+- **Output-changing for a bridge that walks through a zero-keyed hub: a missing participant ends the path**
+  (C92). A link row whose participant is missing carries the hub's zero key, one key for every missing instance;
+  a bridge's join from one link to the next through that hub paired every such row of the one link with every
+  such row of the other. The first bridge built on AdventureWorks held 19 388 959 rows per as-of date — 701
+  customers without a person times 27 659 orders without a sales person — and not one path. The join now leaves
+  out the keys of the hub's zero-key stage; the model's header and the `bridge_generated` line name the hub, and
+  `metadata/automatedv.yml` records the stage on the hub's step. A bridge over one link, the first hub's own
+  rows, the last participation and a hub without zero keys are unchanged. A bridge named at start is re-rendered
+  when the re-bind settles which hubs are zero-keyed. Built on PostgreSQL (manual 9.7).
+- **A proposed bridge path that changes role inside a hub says so** (C92): where a path enters a hub by one
+  participation's role and leaves it by another's, the `bridge_proposed` item, the prompt, the pause's list and
+  the workbench's card (`role_change` in the checkpoint's `bridges`) carry the note beside the path.
+- **Output-changing for a run under another naming profile than the house style: the source mapper's
+  re-bind keeps the profile** (C89). The re-bind regenerates staging with the ratified and proposed bindings and
+  called the staging pass without the run's profile: the stages came back as `stg_…` with the house style's
+  columns while every raw-vault model still read `stage_…`, a project that does not parse. It showed in every
+  such run whose re-bind did something — a mapped hub key, an offer, a stage bound at sign-off. The house style
+  is unchanged.
+- **The re-bind keeps the effectivity satellites' load-order tests** (C90): the two generated tests per
+  effectivity satellite and the README section that explains them (WP124) were added by the code generator and
+  dropped when the re-bind replaced the scaffolding. A project with an effectivity satellite whose run re-bound
+  a stage carried neither. Keyless.
+- The start form keeps its choices (C83). The Project perspective's form was built anew whenever it was
+  shown — after a run was opened, after another perspective — with the first requirements document, the
+  first schema and no profile, whatever had been chosen. The requirements document, the schema, the
+  profile, the run to extend and the Business Vault fields are now kept per project for the browser tab's
+  session; a remembered file or run that is no longer listed is no choice, and the target platform keeps
+  following the project's settings.
+- A workbench started again reads the run folder before it calls a run interrupted (C88). A record left at
+  `running` by a server that went down was taken for a run nobody had touched since; where a terminal's
+  `resume` had finalised the run meanwhile, the finished run was shown as `interrupted`, a pointer was
+  written for a thread that no longer exists, and *Continue* failed. Such a run is `finished` now. The
+  pointer written for an interrupted run keeps the models the run was started with (it dropped them, and
+  the continue ran on the defaults).
+- A link bound by its name and refused for a hub key's column is told which key is missing (C86). A link
+  named like its table (`link_work_order_routing`) had its stage bound to that table by the name rule and
+  the binding refused, because the table declares no foreign key into one of the link's hubs and so carries
+  no column for that hub's key (`binding_rejected`); the review said what the stage lacks, not what would
+  supply it. The `link_key_missing` disclosure — until now told only for a link no relation offers — is told
+  beside such a refusal too: which hub the relation has no key into, which of its columns is named like that
+  hub's primary key, and the two ways to supply the key (declare it, or `infer-keys` and accept it). Told
+  only where every column the refusal names is such a hub's key. The staging result carries the refusal as
+  fields (`refused`: stage, relation, columns).
+- `resume` reads the mark too, and the workbench sets it for its own work (C87). While the workbench's own
+  modeler worked, a `vault-agent resume` for the run in a terminal was taken, ran the modeler a second time
+  in its own process, and its answer was lost; two terminals on one run did the same. The workbench now
+  marks the pending pointer while its answer or continue works (`answering.by`: `workbench` or `terminal`),
+  and `resume` — the discard and the prompt's confirmed answer included — exits 1 without changing anything
+  while the mark's process lives, naming who is at work and since when. Where the process has ended,
+  `resume` says so and continues the run to its next checkpoint; an answer given with the command is not
+  applied (before, it was dropped without a word and filed in the record under a checkpoint nobody had
+  seen), and the record lists a continue. In a terminal without decision flags the prompt then asks at the
+  checkpoint reached, not at the thread's half-way state.
+- A workbench answer cancelled from the page is an `interrupted` run, continuable and discardable; it was
+  left at `running` for as long as the server lived.
+- A run a terminal is answering is shown as that, and takes no second answer (C85). While `vault-agent
+  resume` worked on a paused run — the modeler building, for minutes — the workbench read the thread's
+  half-way state as a sign-off checkpoint and offered its buttons; an answer given there started a second
+  pass of the modeler over the same thread and was itself lost. `resume` now marks the pending pointer
+  while it works (`answering`: since when, which process, which machine) until the outputs of the next
+  pause are written. The workbench shows the mark in place of the checkpoint, asks the run folder again
+  every few seconds, and refuses a decision, a discard, a continue and a delete with a `409` that carries
+  it. A `resume` stopped at work leaves a mark whose process has ended: the run is `interrupted` and can be
+  continued or discarded, instead of showing a checkpoint that is none. `pending.json` is replaced in one
+  step.
+- A crashed run continued in a terminal keeps its pinned models at the checkpoint it reaches: the pointer
+  written there dropped `llm`, and the answer that followed ran on the default models and endpoint.
+- The workbench replaced an input a run had read (C50). An upload, a catalogue read, a profile or inferred
+  keys under the name of an existing input wrote over it without a word; the run's record and its CLI
+  equivalent then named a file holding another text. Such a name is now refused: `409`, with the message
+  and — as fields, `in_use` — the name, the runs that read it and a name that is free (`schema_2.yml`,
+  counting on). The three routes that read the source database refuse before they read it. The same text
+  under the same name changes nothing and is no refusal; an input no run has read is replaced as before,
+  and a name is free again once its runs are deleted. The Project page offers the free name for the file
+  it holds ("attach as …"); the Source section puts it into the name field for the next press. A file
+  written into `inputs/` by a command in the terminal is not seen by this rule.
+- The workbench did not follow a run that was answered in the terminal (C82). A run paused in the workbench
+  and answered with `vault-agent resume` stayed `paused`: the serving process kept showing the checkpoint it
+  had read, and after a restart the run was paused with an empty checkpoint — on the path two texts of the
+  Review page send the reader down. Every read of a paused run now asks the run folder: the pending pointer
+  gone with the final state beside the trace is `finished`, gone without it `discarded`, a crashed pointer
+  `crashed`; a run paused again shows its new checkpoint. `resume` keeps the final state
+  (`.vault-agent/state.json`) in a folder that holds a workbench's `run.json` — a plain CLI run is
+  unchanged. `run.json` records that the change was noticed (`terminal`), the Run perspective says so, and
+  an open page asks again when its window gets the focus back. `run.json` is now replaced in one step —
+  two requests at the same moment could meet a half-written file (a `500`).
+- `vault-agent resume` records its own command in a workbench's run folder (C82, second part). The
+  workbench followed such a run but could not know the command, so the run's list of CLI equivalents ended
+  before it. Where the folder holds a `run.json`, `resume` adds the line it is about to run to
+  `cli_equivalents`, to `terminal_commands` and, for a checkpoint's answer, to `checkpoints`: the flags as
+  given, or — for answers typed at the prompt — the flags that say the same. The list replays the run
+  again; a refused command and an unanswered prompt record nothing, a plain CLI folder gets nothing.
+- A crashed or interrupted workbench run that was continued or discarded in the terminal stayed `crashed`
+  or `interrupted` in the workbench (C82, second part): only paused runs were compared with their folder.
+  Those are now compared too — finished, discarded, or paused at the checkpoint the terminal reached.
+- The workbench's "Project" tab did nothing while a run was open (C83): the address was turned back into
+  the run's. The tab now shows the project and the run stays open — its address, status line and tabs —
+  and a run's address without a perspective still opens on the run. Deleting the open run from the
+  project's history closes it.
+- The controls of the Project page's Settings section lay over one another (C84): a select or input wider
+  than its column covered its neighbour — six pairs at 1500 px with the naming profile open, the platform
+  select over the base-URL field among them. Every control keeps to its cell now (none at 1500, 1100 and
+  900 px).
+- The workbench's sign-off page had a field that did nothing, and lacked one it was built to have (C78).
+  The section titled "Unresolved concepts (entity resolution)" lists mapping concepts — business keys that
+  are a column of two or more source tables — and its field sent an entity-resolution answer that nothing
+  takes. The section now says what it lists and what such a key needs: a `sources:` list in the run's
+  `mappings.review.yml`, ratified with the command shown (the checkpoint API's `mappings_command`). The
+  `reads` field for one source (`--map`) never appeared on an unresolved mapping: the page asked the review
+  queue for an item kind it does not give. It is shown now and its answer reaches the run.
+- A business key found in several source tables was not recognised as such when its concept has an entity
+  (C78): the concept's whole key (`entity::label`) was compared with the column names instead of its label.
+  The terminal asked for one source where it should point to the mappings file, and the workbench did not
+  list the key. Both do now.
+- A refused schema upload in the workbench deleted the input it would have replaced (C77): the content was
+  written to `inputs/<name>` and validated afterwards, and a file the loader refused was removed — with it the
+  earlier, valid file of that name, which the project went on listing. The content is now judged before
+  anything is written; a refusal leaves the folder as it was. The refusal names the file by its name, no
+  longer by its path on the machine. `source_schema.parse_source_schemas` reads a schema from text;
+  `load_source_schemas` and its messages are unchanged.
 - The workbench's resolution checkpoint showed an inferred key as allowed and declined it (WP140): it stood
   among the declared keys with its box checked, and the page sent no answer for an untouched box — which the
   bulk answer declines for an inference. Inferred keys now have a section of their own, unchecked; a check is

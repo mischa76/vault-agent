@@ -1,7 +1,7 @@
 {
   "id": "adventureworks",
   "name": "AdventureWorks",
-  "created": "2026-11-15T11:10:30+00:00",
+  "created": "2026-11-30T01:30:16+00:00",
   "files": [
     {
       "kind": "requirements",
@@ -29,11 +29,6 @@
       "bytes": 31293
     },
     {
-      "kind": "schema",
-      "name": "production_source_schema.yml",
-      "bytes": 27773
-    },
-    {
       "kind": "requirements",
       "name": "purchasing_requirements.md",
       "bytes": 17348
@@ -52,6 +47,12 @@
       "kind": "schema",
       "name": "sales_source_schema.yml",
       "bytes": 25615
+    },
+    {
+      "kind": "schema",
+      "name": "production_source_schema.yml",
+      "bytes": 30545,
+      "command": "vault-agent infer-keys --source-schema inputs/production_source_schema.yml --candidates name --out inputs/production_source_schema.yml"
     }
   ]
 }

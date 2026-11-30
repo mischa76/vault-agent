@@ -31,6 +31,17 @@ describe("Review", () => {
   });
 });
 
+// C85: a terminal's `resume` is at work on the run — the thread's half-way state is no checkpoint.
+describe("Review — a run a terminal is at work on (C85)", () => {
+  it("shows who is at work and nothing to decide, even with a checkpoint read earlier", () => {
+    const answering = { since: "2026-11-28T10:00:00+01:00", pid: 4711, host: "vault-dev" };
+    render(<ReviewPerspective run={{ ...run, answering }} checkpoint={checkpoint} onDecide={() => undefined} busy={false} error={null} />);
+    expect(screen.getByText(/is at work on this run since 2026-11-28T10:00:00\+01:00 \(process 4711 on vault-dev\)/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept and continue" })).toBeNull();
+    expect(screen.queryByLabelText("owner for customer")).toBeNull();
+  });
+});
+
 describe("Review — the owner field (WP87)", () => {
   it("accepts a bare email address as a filled owner", () => {
     render(<ReviewPerspective run={run} checkpoint={checkpoint} onDecide={() => undefined} busy={false} error={null} />);
@@ -103,11 +114,13 @@ describe("Review — an inferred key at the resolution checkpoint (WP140)", () =
 
 // WP82: bindings at sign-off — a relation and its column aliases for every stage no rule could bind,
 // and the `--map` field on an unresolved mapping; both reach the decision the API takes.
+// The item is the queue's own shape (kind `review_flag`, group `mapping-unresolved`): the field was
+// conditioned on a kind the queue never gives, and a hand-made item hid that until 2026-11-27.
 const withBindings: Checkpoint = {
   ...checkpoint,
   items: [
     ...checkpoint.items,
-    { kind: "mapping_unresolved", summary: "concept 'partner number' could not be resolved", detail: "", source: "source_mapper", group: "general", asset: "partner number", role: "decision" },
+    { kind: "review_flag", summary: "concept 'partner number' could not be resolved", detail: "", source: "source_mapper", group: "mapping-unresolved", asset: "partner number", role: "decision" },
   ],
   bindings: [
     { stage: "stg_store_sales_person", reads: "raw_store_sales_person", reason: "rejected", tried: "StoreMaster", expected_columns: ["STOREID", "BUSINESSENTITYID"], role: "decision" },
@@ -116,6 +129,15 @@ const withBindings: Checkpoint = {
 };
 
 describe("Review — bindings at sign-off (WP82)", () => {
+  // C91 (c): what an alias must mean, said where it is typed.
+  it("says beside the alias field what an alias must mean", () => {
+    render(<ReviewPerspective run={run} checkpoint={withBindings} onDecide={vi.fn()} busy={false} error={null} />);
+    const caution = screen.getByText(/An alias must name a column of the same meaning/);
+    expect(caution).toHaveTextContent(/joins no hub/);
+    expect(caution).toHaveTextContent(/foreign key/);
+    expect(caution).toHaveTextContent("link_keys.yml");
+  });
+
   it("offers a relation and an aliases field per pending stage and sends them as bindings", () => {
     const onDecide = vi.fn();
     render(<ReviewPerspective run={run} checkpoint={withBindings} onDecide={onDecide} busy={false} error={null} />);
@@ -212,6 +234,28 @@ describe("Review — bridge proposals in groups (WP144)", () => {
   });
 });
 
+// C92 (b): a path that enters a hub by one role and leaves it by another says so on its card.
+describe("Review — a bridge path that changes role inside a hub (C92)", () => {
+  const PLAIN = "hub_customer,link_account_customer,hub_account,link_transfer,hub_account";
+  const NOTE = "enters hub_account without a role, leaves as counterparty";
+  const GROUP = "link_account_customer+link_transfer@hub_account";
+  const run2 = { id: "stores:1", project: "stores", status: "paused", thread_id: "t", out_dir: "/tmp/x", cli_equivalents: [],
+    started: "", finished: null, requirements: "req.md", schema: null, existing_run: null, error: null, profiling: null, target_platform: "postgres" } as unknown as Run;
+  const entry = (path: string, role_change: string | null) => ({ path, group: GROUP, links: ["link_account_customer", "link_transfer"], hub: "hub_account",
+    requirement_ids: ["REQ-007"], evidence: ["both links cite REQ-007"], role_change });
+  const noted = { run: "stores:1", phase: "signoff", links: [], resolutions: [], answers: [], blocked: false, decisions: 1, disclosures: 0,
+    items: [], bindings: [], unresolved: [], bridges: [entry(PLAIN, NOTE), entry(PLAIN + ":counterparty", null)] } as unknown as Checkpoint;
+
+  it("shows the note of the path that would be built, and drops it when another path is chosen", () => {
+    render(<ReviewPerspective run={run2} checkpoint={noted} onDecide={vi.fn()} busy={false} error={null} />);
+    expect(screen.getByRole("note")).toHaveTextContent(`This path ${NOTE}`);
+    fireEvent.click(within(choice(`decision for bridge ${GROUP}`)).getByRole("radio", { name: "Build" }));
+    expect(screen.getByRole("note")).toHaveTextContent(NOTE);
+    fireEvent.change(screen.getByLabelText(`path for ${GROUP}`), { target: { value: PLAIN + ":counterparty" } });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+});
+
 const contested: Checkpoint = {
   ...resolution, links: [],
   keys: [{
@@ -286,5 +330,53 @@ describe("Review — the entity-resolution answer (WP142)", () => {
     expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({
       resolutions: { "employee::businessentityid": "NEW", "contact::contactid": "hub_vendor" },
     }));
+  });
+});
+
+// C78: the section lists mapping concepts keyed in several source tables. Its field sent an
+// entity-resolution answer no proposal takes; the page now says what such a key needs instead.
+describe("Review — keys in several source tables (C78)", () => {
+  const paused = { ...run, out_dir: "/runs/bank 1" } as Run;
+  const multi: Checkpoint = {
+    ...checkpoint, decisions: 1, disclosures: 0,
+    mappings_command: "vault-agent resume --out '/runs/bank 1' --mappings '/runs/bank 1/mappings.review.yml'",
+    unresolved: [{ concept: "customer number", evidence: "candidate key in CRM.Customer and ERP.Partner" }],
+    items: [
+      { kind: "review_flag", summary: "concept 'customer number' could not be resolved", detail: "", source: "source_mapper", group: "mapping-unresolved", asset: "customer number", role: "decision" },
+    ],
+  };
+
+  it("names the section for what it lists and offers no resolution field", () => {
+    render(<ReviewPerspective run={paused} checkpoint={multi} onDecide={() => undefined} busy={false} error={null} />);
+    expect(screen.queryByText(/entity resolution/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("resolution for customer number")).not.toBeInTheDocument();
+    const section = screen.getByRole("heading", { name: /several source tables/i }).closest("section")!;
+    expect(within(section).getByText("customer number")).toBeInTheDocument();
+    expect(within(section).getByText("candidate key in CRM.Customer and ERP.Partner")).toBeInTheDocument();
+    expect(within(section).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(section).queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("says what such a key needs: a sources list, ratified with the command the checkpoint hands it", () => {
+    render(<ReviewPerspective run={paused} checkpoint={multi} onDecide={() => undefined} busy={false} error={null} />);
+    const section = screen.getByRole("heading", { name: /several source tables/i }).closest("section")!;
+    expect(section.textContent).toContain("sources:");
+    expect(section.textContent).toContain("mappings.review.yml");
+    expect(within(section).getByText("vault-agent resume --out '/runs/bank 1' --mappings '/runs/bank 1/mappings.review.yml'")).toBeInTheDocument();
+  });
+
+  it("sends no resolution for it, and still takes one source in the mapping decision below", () => {
+    const onDecide = vi.fn();
+    render(<ReviewPerspective run={paused} checkpoint={multi} onDecide={onDecide} busy={false} error={null} />);
+    fireEvent.change(screen.getByLabelText("source for customer number"), { target: { value: "Customer.CustomerNo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Record without accepting" }));
+    expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({
+      resolutions: {}, mappings: { "customer number": "Customer.CustomerNo" },
+    }));
+  });
+
+  it("shows no such section when no key is one", () => {
+    render(<ReviewPerspective run={paused} checkpoint={checkpoint} onDecide={() => undefined} busy={false} error={null} />);
+    expect(screen.queryByRole("heading", { name: /several source tables/i })).not.toBeInTheDocument();
   });
 });

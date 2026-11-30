@@ -1,0 +1,104 @@
+# Entity resolution against the existing vault — review & ratify (WP29).
+# resolution: <existing construct name> | NEW | same_as_candidate | unresolved
+# Then:  vault-agent resume --resolutions <this file>
+# Or:    vault-agent resume --resolve "concept=hub_name"
+# A merge is applied ONLY after you ratify it — an unratified proposal never
+# steers the modeler, because a wrong merge writes foreign keys into live history.
+resolutions:
+- concept: vendor::AccountNumber (vendor account number)
+  resolution: unresolved
+  category: comment_grounded
+  evidence:
+  - Vendor.AccountNumber is an alternate identifier. The existing hub_business_entity
+    is keyed on BusinessEntityID, not AccountNumber.
+  - Nothing states that AccountNumber is an alternate key of the BusinessEntity hub.
+    Vendor.BusinessEntityID is the key that links to it.
+  - A reviewer should decide whether it is a vendor satellite attribute or a separate
+    key. I did not merge it into a hub keyed on a different identifier.
+  confidence: 0.5
+  ratification_status: accepted
+- concept: vendor::BusinessEntityID (internal business entity identifier)
+  resolution: hub_business_entity
+  category: comment_grounded
+  evidence:
+  - 'Vendor.BusinessEntityID comment: ''Foreign key to BusinessEntity.BusinessEntityID''.'
+  - hub_business_entity has business key BusinessEntityID and is sourced from BusinessEntity.
+    The key and its format match.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: product::ProductID
+  resolution: hub_product
+  category: key_overlap
+  evidence:
+  - ProductVendor.ProductID and PurchaseOrderDetail.ProductID are both documented
+    as 'Foreign key to Product.ProductID'. hub_product has source_entity Product.
+  - The hub's business key is ProductNumber, not ProductID. ProductID is the source
+    surrogate key of the same Product table, so the loader must resolve it through
+    Product to ProductNumber.
+  confidence: 0.7
+  ratification_status: accepted
+- concept: vendor product supply relationship::ProductID + vendor (BusinessEntityID/vendor
+    account number)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - ProductVendor is a product-to-vendor cross-reference. No existing link connects
+    hub_product and hub_business_entity for supply.
+  - The closest existing links are link_product_location and link_work_order_product.
+    They represent different relationships.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: purchase order::PurchaseOrderID (purchase order number)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - No existing hub models purchase orders. The PurchaseOrderID key appears nowhere
+    in the vault.
+  - Existing work-order and inventory-transaction hubs are different concepts.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: purchase order line::PurchaseOrderID + PurchaseOrderDetailID (line number)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - PurchaseOrderDetail is a line-level entity with a composite key (PurchaseOrderID,
+    PurchaseOrderDetailID). Nothing in the vault models it.
+  confidence: 0.88
+  ratification_status: accepted
+- concept: shipping method::Name (shipping company name)
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - No existing shipping method hub or lookup. ShipMethod.Name is 'Shipping company
+    name'.
+  - Other hubs keyed on Name (department, shift, location) are unrelated concepts.
+    A shared column name is not evidence.
+  confidence: 0.8
+  ratification_status: accepted
+- concept: shipping method::ShipMethodID (internal shipping method identifier)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - ShipMethodID is the primary key of ShipMethod, and nothing in the existing vault
+    models shipping methods.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: shipping method::rowguid
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - rowguid is a replication GUID on ShipMethod and identifies the same new shipping
+    method entity. No existing construct uses it.
+  - It is a technical column, so the reviewer should pick one business key for the
+    shipping method hub.
+  confidence: 0.7
+  ratification_status: accepted
+- concept: employee::EmployeeID
+  resolution: hub_business_entity
+  category: comment_grounded
+  evidence:
+  - 'PurchaseOrderHeader.EmployeeID comment: ''Foreign key to Employee.BusinessEntityID''.'
+  - hub_business_entity is fed by Employee and keyed on BusinessEntityID. It already
+    carries the employee satellites.
+  confidence: 0.9
+  ratification_status: accepted

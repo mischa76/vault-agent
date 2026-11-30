@@ -1,0 +1,84 @@
+spec-version: 1.0.0
+name: ProductPhoto
+namespace: source
+dataAssetResourceName: datastore://source/ProductPhoto
+doc: Product photo records from the source ProductPhoto table, holding a thumbnail
+  and a large image, each with a file name, plus a last-modified timestamp. The contract
+  enforces the declared schema and the key and not-null rules set by the deterministic
+  core. No value-level constraints are asserted because the requirements state none.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: ProductPhotoID
+  description: Identifier of the product photo record.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ThumbNailPhoto
+  description: Thumbnail image of the product photo, stored as binary content.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ThumbnailPhotoFileName
+  description: File name of the thumbnail photo.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: LargePhoto
+  description: Large image of the product photo, stored as binary content.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: LargePhotoFileName
+  description: File name of the large photo.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the record was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

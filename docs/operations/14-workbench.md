@@ -37,17 +37,17 @@ house loader; a malformed one is refused with the loader's message before any mo
 | Endpoint | Does |
 |---|---|
 | `GET /api/projects` · `POST /api/projects {name}` · `GET /api/projects/{id}` | the store |
-| `POST /api/projects/{id}/files {kind, name, content}` | `requirements` (.md/.txt/.pdf), `schema` or `profiling` (.yml/.yaml/.json) |
-| `POST /api/projects/{id}/runs {requirements, schema?, existing_run?, profiling?, target_platform?, pit?, bridges?, as_of_start?, as_of_end?, as_of_grain?}` `?wait=true` | start a run (brownfield when `existing_run` names an earlier run of the project; WP91: `pit` with both bounds asks for point-in-time tables, 9.7 — 422 without them; WP115: `bridges`, a list of paths, the CLI's repeatable `--bridge`, the same bounds); 409 while another run is active |
-| `GET /api/runs/{id}` | `run.json`: status `running / paused / finished / failed / crashed / interrupted / discarded`, thread, inputs, `cli_equivalents` |
+| `POST /api/projects/{id}/files {kind, name, content}` | `requirements` (.md/.txt/.pdf), `schema` or `profiling` (.yml/.yaml/.json). An input a run of the project has read is not replaced (C50, 2026-11-27): another text under its name is a 409 whose body carries, beside `detail`, `in_use` — `name`, `readers` (the runs) and `free_name` (the next numbered name neither listed, nor on disk, nor named by a run: `schema_2.yml`); the same text changes nothing and answers with the entry on record; a schema the loader refuses is a 400 first. The source routes below (`source-schema`, `profile`, `infer-keys`) apply the rule by the name alone, before the database is read |
+| `POST /api/projects/{id}/runs {requirements, schema?, existing_run?, profiling?, target_platform?, pit?, bridges?, as_of_start?, as_of_end?, as_of_grain?, track_deliveries?}` `?wait=true` | start a run (brownfield when `existing_run` names an earlier run of the project; C59: `track_deliveries` asks for delivery tracking, 9.8 — left out, the project's setting decides, then the choice of the run being extended; WP91: `pit` with both bounds asks for point-in-time tables, 9.7 — 422 without them; WP115: `bridges`, a list of paths, the CLI's repeatable `--bridge`, the same bounds); 409 while another run is active |
+| `GET /api/runs/{id}` | `run.json`: status `running / paused / finished / failed / crashed / interrupted / discarded`, thread, inputs, `cli_equivalents`; a run recorded as `paused` is compared with its folder first (C82, 14.5), as are the paused runs in `GET /api/projects/{id}`; `answering` — `{since, pid, host, by}` while another process is at work on the run, a terminal's `resume` (`by: terminal`) or another workbench (`by: workbench`), else `null` (C85, C87, 14.5): read from the run folder on every read, never stored. While it is set, `GET` and `POST …/checkpoint`, `POST …/continue` and `DELETE` answer 409 with `detail` and the same `answering` |
 | `POST /api/runs/{id}/cancel` · `POST /api/runs/{id}/continue` `?wait=true` | WP69: stop the running task (the thread stays, status `interrupted`), and continue an interrupted or crashed run at its latest checkpoint — `vault-agent resume --out <run>`; `discard` through the checkpoint endpoint drops it |
 | `GET /api/runs/{id}/events?after=N` | the run's trace lines from line N (the JSONL the CLI writes) and the status |
-| `GET /api/runs/{id}/checkpoint` | `phase` — `resolution` (before the modeler: `links` — proposed links, relationship tables and key licenses with key, kind, target, note, evidence and — WP140 — `provenance` (`declared` \| `inferred`: the bulk answer declines an inferred one); `resolutions` — pending entity resolutions with claim and evidence and — WP142 — `proposed` (an existing hub, or `same_as_candidate`) and `same_as`; `hubs` — WP142: the hubs of the vault being extended, the only constructs a resolution answer may name; `keys` — WP125: every contested hub key with its table, the default the bulk answer takes, the primary key, the declared natural keys and the evidence; `answers`) or `signoff` (the review queue, decisions first, `blocked`, the unresolved mapping concepts, and `bindings` — WP82: every stage no rule could bind, with the relation it reads, why, the relation the rule tried, and the columns a binding must carry; and `bridges` — WP115: every proposed bridge path with its requirement ids and evidence, declined unless answered; since WP144 each with `group` (the decision it belongs to: `first_link+second_link@shared_hub`), `links` and `hub` — the decision is per group, the answer per path) — WP71 |
+| `GET /api/runs/{id}/checkpoint` | `phase` — `resolution` (before the modeler: `links` — proposed links, relationship tables and key licenses with key, kind, target, note, evidence and — WP140 — `provenance` (`declared` \| `inferred`: the bulk answer declines an inferred one); `resolutions` — pending entity resolutions with claim and evidence and — WP142 — `proposed` (an existing hub, or `same_as_candidate`) and `same_as`; `hubs` — WP142: the hubs of the vault being extended, the only constructs a resolution answer may name; `keys` — WP125: every contested hub key with its table, the default the bulk answer takes, the primary key, the declared natural keys and the evidence; `answers`) or `signoff` (the review queue, decisions first, `blocked`, `unresolved` — the unresolved mapping concepts keyed in two or more source tables, with `mappings_command`, the command that ratifies the run's `mappings.review.yml` (null when there is none) — and `bindings` — WP82: every stage no rule could bind, with the relation it reads, why, the relation the rule tried, and the columns a binding must carry; and `bridges` — WP115: every proposed bridge path with its requirement ids and evidence, declined unless answered, and `role_change` — the note where the path enters a hub by one role and leaves it by another, else `null` (C92); since WP144 each with `group` (the decision it belongs to: `first_link+second_link@shared_hub`), `links` and `hub` — the decision is per group, the answer per path) — WP71 |
 | `POST /api/runs/{id}/checkpoint {accept, discard, resolutions: {concept: answer}, owners: {asset: "Name <email>"}, links: {"Table.Column": true\|false}, bindings: {stage: {relation, columns: {STAGE_COLUMN: column}}}, mappings: {concept: "TABLE.COLUMN"}, mapping_sources, bridges: {"<path>": true\|false}, keys: {"<Table>": {columns: [...], reason}}}` `?wait=true` | the decision — through `_build_decision` and `_resume_pipeline`, or `_discard_pending`; `links` is `--link` / `--no-link` (WP71); `bridges` is `--bridge` / `--no-bridge` (WP115); `run.json` records which pause it answered (`checkpoints`) |
 | `GET /api/runs/{id}/artefacts` · `GET /api/runs/{id}/artefacts/{path}` | the output directory (never `.vault-agent/`, never outside it) |
 | `GET /api/runs/{id}/model` | the model as JSON, its Mermaid flowchart, and the **input** schema as a Mermaid `erDiagram` with foreign keys |
 | `GET /api/runs/{id}/report` | the WP11 report |
-| `GET /api/projects/{id}/settings` · `PUT /api/projects/{id}/settings {target_platform?, primary_model?, heavy_model?, anthropic_base_url?}` | WP113 (C3, 2026-10-31): `settings.json` per project — the platform a run takes unless its start names one, the two model ids and an Anthropic-compatible base URL it takes always; the answer carries `settings` (stored), `effective` (over the environment) and `environment` (the route, the models, `anthropic_api_key_set` as a boolean — never the key, which stays in `.env`). Blanks clear a field; a platform outside the known ones or a URL without `http`/`https` is a 422. A run records `llm` in `run.json`, and its CLI equivalent carries `--primary-model`/`--heavy-model`/`--anthropic-base-url`. WP114: `naming` (the seven fields of the naming profile) too — a run writes it as `<out>/naming-profile.yml` and its equivalent carries `--naming-profile`; an extension keeps its vault's |
+| `GET /api/projects/{id}/settings` · `PUT /api/projects/{id}/settings {target_platform?, primary_model?, heavy_model?, anthropic_base_url?, naming?, track_deliveries?}` | WP113 (C3, 2026-10-31): `settings.json` per project — the platform a run takes unless its start names one, the two model ids and an Anthropic-compatible base URL it takes always; the answer carries `settings` (stored), `effective` (over the environment) and `environment` (the route, the models, `anthropic_api_key_set` as a boolean — never the key, which stays in `.env`). Blanks clear a field; a platform outside the known ones or a URL without `http`/`https` is a 422. A run records `llm` in `run.json`, and its CLI equivalent carries `--primary-model`/`--heavy-model`/`--anthropic-base-url`. WP114: `naming` (the seven fields of the naming profile) too — a run writes it as `<out>/naming-profile.yml` and its equivalent carries `--naming-profile`; an extension keeps its vault's |
 | `DELETE /api/projects/{id}/files/{name}` | WP112 (C2, 2026-10-31): removes an input no run has read — a run's record and CLI equivalent name the files it read, so those are kept (409 naming the runs) |
 | `DELETE /api/runs/{id}` | WP112: removes a run at rest whole (outputs, checkpoint, trace) and the server forgets it; a running run is cancelled first, a paused one decided or discarded first, a run another run extends (`existing_run`, any project) is kept while referenced — each a 409 that says why |
 | `DELETE /api/projects/{id}` | WP112: removes the project folder with its inputs and runs once none of its runs is running or paused and no other project's run extends one of them (409 otherwise); answers how many runs and files went |
@@ -65,9 +65,16 @@ what the database refused, and the file becomes the run form's schema. A large p
 the request is synchronous, without progress or cancel. Each of the two files is named in a field beside its button,
 by default after the chosen schemas (`production_source_schema.yml`, `production_profiling.yml`; two schemas
 `sales_person_…`), so the steps of a chain keep their own inputs; a typed name is kept when the choice changes. A file
-of the same name is replaced — also one an earlier run used (C50).
+of the same name is replaced — unless a run has read it (C50): then nothing is read or written, the section says
+which run read it and puts the API's free name into the name field, and the next press writes there. Inferring keys
+onto an input a run has read (the fold's default name) goes the same way; its confirmation is asked before the
+refusal, so it is asked twice. An attached file of such a name is kept by the page and offered under the free name
+(„attach as …", or „leave it"). A file written into `inputs/` by a command in the terminal is outside the rule: the
+store sees only what goes through the API.
 The Project perspective's *Settings* section edits these (the start form's platform follows the stored default)
-and shows the route and whether the API key is set. The section's *naming profile* folds out the seven technical names (WP114).
+and shows the route and whether the API key is set. The section's *naming profile* folds out the seven technical names (WP114). *track deliveries* pins delivery
+tracking for the project's runs (C59, 9.8): checked, every run gets `--track-deliveries`; unchecked, a run tracks only
+when it extends a run that did.
 Deleting asks first in the frontend (a `delete` button per input, per run at rest and for the project) and shows the
 API's reason where a rule refuses. Run ids are `<project>:<stamp>`; a project id is what its name slugs to (`[a-z0-9-]+`), a stamp the start's UTC stamp, and the store answers 404 to any other shape before a path is built (WP118, C43: `%2E%2E` reaches a route as `..`). A paused run's state is read from its checkpoint, a finished
 run's from `.vault-agent/state.json` (written when it finishes, beside the trace — the same
@@ -88,8 +95,14 @@ thread's latest checkpoint in place, exactly as a crash does: `pending.json` get
 `interrupted`, and `continue` re-executes the node that was running — the same
 `vault-agent resume --out <run>` the terminal would run, recorded as such. When the server
 itself dies mid-run, the next start reconciles: a `run.json` left at `running` with a thread and
-a checkpoint database becomes `interrupted` (continuable), one without becomes `failed`. Run
-one server per root — two on the same root would reconcile each other's runs.
+a checkpoint database becomes `interrupted` (continuable), one without becomes `failed`. The run
+folder is read first (C88, 2026-11-28): a terminal's `resume` may have taken the run up while no
+server ran, and a run it finalised — no pending pointer, the final state beside the trace — is
+`finished` (with a `terminal` entry), not a thread to continue; before, such a run was shown as
+`interrupted` and its *Continue* failed. A run the terminal only brought to a checkpoint is still
+called `interrupted`; *Continue* brings it to that checkpoint. The pointer written for an
+interrupted run keeps the models the run was started with. Run one server per root — two on the
+same root would reconcile each other's runs.
 
 ## 14.3 What it does not do
 
@@ -129,12 +142,24 @@ the frontend itself, not for using it.
 The layout: a navigation pane (projects → runs), a workspace with **perspectives**, and a right
 pane with the syslog-style event stream and, below it, the console (14.6). The footer
 is the status line: run state, elapsed, calls, tokens.
+With a run open the tab bar holds all six perspectives. „Project" shows the project with the run still open
+(C83, 2026-11-27: the tab had done nothing) — its address is `/p/<project>/r/<run>/v/project`, the status
+line and the other tabs stay, and the run is not read again on the way back; a run's address that names no
+perspective opens on Run. The project's entry in the navigation pane closes the run, as before. Deleting the
+open run from the project's history closes it too. **The start form keeps its choices** (C83, 2026-11-28):
+the requirements document, the schema, the profile, the run to extend and the Business Vault fields are
+kept per project in the browser tab's session storage, so the form shows the last choice when the
+perspective is shown again — behind the tab of an open run, after a reload, by the project's entry in the
+navigation pane. Until then it was built anew each time with the first requirements document and the
+first schema. A remembered file or run the project no longer lists is no choice; a new tab starts fresh;
+deleting the project forgets its choices. The target platform is not kept there — it follows the project's
+settings. The confirmation before a start (C55) still lists what the run will read.
 
 | Perspective | Shows | Acts |
 |---|---|---|
-| Project | name, inputs, run history | create, attach `.md`/`.txt` requirements and `.yml`/`.json` schemas (a PDF goes through the CLI), start a run — greenfield or extending a finished run of the project |
+| Project | name, inputs, run history | create, attach `.md`/`.txt` requirements and `.yml`/`.json` schemas (a PDF goes through the CLI), start a run — greenfield or extending a finished run of the project. The start asks once (C55): „Run the generator" lists what the run will read (requirements, schema or none, profiling, the run it extends, the platform) and „Start the run" calls the models; a line names a schema or profile whose file name fits another requirements document of the project better than the selected one — a hint, the start is not refused |
 | Run | the graph's nodes as a status strip **derived from the trace** (dashed nodes make no model calls and are inferred), tokens and calls, the run's `cli_equivalents` | open the checkpoint; cancel a running run; continue or discard an interrupted or crashed one (WP69) |
-| Review | at the resolution phase: the proposed links, relationship tables and key licenses, each a pair of named answers side by side (WP142: `Build`/`Allow` first and chosen, `Decline` beside it — no checkbox whose word is its state); inferred keys in a section of their own, `Decline` chosen — declined unless allowed, as `--accept` declines them (WP140); the entity resolutions with a list in words (WP142: „Keep the proposal — is `<hub>`" preselected, „New hub", „Leave unresolved", the vault's other hubs by name; what is sent is the CLI's `--resolve` value), and the contested hub keys (WP126) — a selection per table whose default is the declared natural key, the technical primary key only with a reason, which blocks the button until it is given (a composite key is answered in the terminal); at sign-off: decisions first with an owner input per contract (on the item's `asset`), unresolved concepts with their evidence, disclosures folded ; proposed bridges one card per link pair (WP144): `Decline` | `Build`, and for a pair with several paths the path to build | ratify and build the model; accept, record without accepting, discard — the same `POST …/checkpoint` the CLI flags reach |
+| Review | at the resolution phase: the proposed links, relationship tables and key licenses, each a pair of named answers side by side (WP142: `Build`/`Allow` first and chosen, `Decline` beside it — no checkbox whose word is its state); inferred keys in a section of their own, `Decline` chosen — declined unless allowed, as `--accept` declines them (WP140); the entity resolutions with a list in words (WP142: „Keep the proposal — is `<hub>`" preselected, „New hub", „Leave unresolved", the vault's other hubs by name; what is sent is the CLI's `--resolve` value), and the contested hub keys (WP126) — a selection per table whose default is the declared natural key, the technical primary key only with a reason, which blocks the button until it is given (a composite key is answered in the terminal); at sign-off: decisions first with an owner input per contract (on the item's `asset`), the business keys found in several source tables with their evidence and the command that ratifies a `sources:` list in `mappings.review.yml` (7.6; the page has no field for a list), a `reads` field for one source on every unresolved mapping (the CLI's `--map`), disclosures folded ; proposed bridges one card per link pair (WP144): `Decline` | `Build`, and for a pair with several paths the path to build | ratify and build the model; accept, record without accepting, discard — the same `POST …/checkpoint` the CLI flags reach |
 | Model | the output model and the input `erDiagram`, the inventory, a construct's definition; since WP80 the model **by subject area** (14.8) | select a construct; choose the whole model or one area; zoom, fit, full screen (WP88); **print** and **save SVG** per diagram (WP143: the tile's own picture — the area when one is chosen — drawn again light, with text labels; print puts it on a sheet of its own with the title and the run and opens the browser's print dialog, whose PDF is the export; a wide model is scaled to the sheet, the SVG scales without loss) |
 | Artefacts | the output directory as a tree; text files in place, the report in a sandboxed iframe | open raw |
 | Log | every trace line, filterable by kind, tool and text | — |
@@ -165,6 +190,82 @@ the Run perspective — a run driven from the browser reads, for example:
 vault-agent run <root>/<project>/inputs/requirements.md --out <root>/<project>/runs/<stamp>
 vault-agent resume --out <root>/<project>/runs/<stamp> --owner 'customer=Jane Doe <jane@example.com>' --accept
 ```
+
+**The other direction: a workbench run answered in the terminal (C82).** A run paused in the workbench can
+be answered with `vault-agent resume --out <root>/<project>/runs/<stamp> …` — the Review page itself points
+there for a composite hub key and for a key in several source tables. The workbench follows: every read of
+a run recorded as `paused` — or as `crashed` or `interrupted`, which `resume` continues or discards — asks
+the run folder first.
+
+| The run folder says | The workbench records |
+|---|---|
+| the pending pointer is gone, the final state lies beside the trace (`.vault-agent/state.json`) | `finished`, at the time the state was written |
+| the pending pointer is gone, no final state | `discarded` |
+| the pending pointer is in the crashed phase | `crashed` with the pointer's error — continue or discard as after the workbench's own crash |
+| the pending pointer is still paused | `paused`; the checkpoint shown is read again when the checkpoint database has changed |
+| the pending pointer carries the mark of a process at work (`answering`) and that process lives | the record stays as it is; the run is shown as being worked on — in a terminal, or by another workbench — and takes no decision (below) |
+| the pending pointer is paused and carries the mark of a process that has ended | `interrupted` — the `resume` was stopped at work; continue or discard, here or in the terminal |
+| the record says `crashed` or `interrupted` and the pending pointer waits at a checkpoint | `paused` — the run was continued in the terminal and stopped at the checkpoint; the workbench answers it |
+
+`run.json` gains a `terminal` entry (`noticed`, `status`) and the Run perspective says so. **The terminal's
+command is recorded by `resume` itself** (2026-11-27): in a folder that holds a workbench's `run.json` it
+adds the line it is about to run to `cli_equivalents`, to `terminal_commands` (`at`, `command` — which lines
+of the list came from a terminal) and, for a checkpoint's answer, to `checkpoints` — after its flags were
+checked, before the run goes on. Flags are written as given, a file option as an absolute path; answers
+typed at the prompt are written as the flags that say the same, once they are confirmed; `--discard` and
+the continue of a crashed run are recorded too (a continue the workbench already listed is not listed
+twice). The list therefore replays the run again. A command the CLI refuses, and a prompt left without an
+answer, record nothing; a `run.json` that cannot be read is left as it is and the run goes on. A run
+answered by an earlier version has the `terminal` entry without the command, and the Run perspective says
+that the list ends before it. The record is written by two processes without a lock between them: both
+replace the file in one step, and `resume` writes before it changes anything the workbench reacts to.
+A page left open asks again when its window gets the focus back; a decision sent from a page that has not
+asked is refused (`400`, „… is finished, not paused") and the page then shows the run as it is. `resume`
+keeps the final state only in a folder that holds a `run.json` — a plain CLI run is unchanged.
+
+**While the terminal works (C85, 2026-11-28).** Between the answer and the next checkpoint the modeler runs
+— minutes on a real landscape — and the thread's state is half-way: the decision applied, the model not
+built. For that time `resume` marks the pending pointer (`answering`: `since`, `pid`, `host`, `by`), from just
+before the pipeline runs until the outputs of the next pause are written; the end and a crash leave a
+pointer without the mark, a failure before the pipeline ran takes it off again. The workbench reads the
+mark on every read of the run: `GET /api/runs/{id}` carries it as `answering`, the Run and the Review
+perspective say „a terminal's `vault-agent resume` is at work on this run since … (process … on …)" in
+place of the checkpoint and its buttons, and the page asks the run folder again every few seconds until
+the mark is gone — then it reads the checkpoint the terminal reached, or shows the run finished. A decision,
+a discard, a continue or a delete sent meanwhile is refused with `409` (`detail`, `answering`); before the
+mark existed, an answer given there started a second pass of the modeler over the same thread and was
+itself lost. A page that has not asked since the terminal started still shows the old checkpoint: its
+button is refused, and the page then shows who is at work.
+
+**A `resume` stopped at work** — Ctrl-C, a closed terminal, a kill — leaves its mark behind. A mark whose
+process has ended is how the workbench tells: the run becomes `interrupted` („the terminal's resume …
+ended before the run reached its next checkpoint"), continuable or discardable from the Run perspective as
+the workbench's own interrupted run is, and a `vault-agent resume` in a terminal takes it up as before.
+Whether a process has ended can be asked only of the machine the workbench runs on (and not on Windows): a
+mark from another machine counts for as long as it stands, and so does one whose process number the system
+has meanwhile given to another process — the time in the mark is shown for that case. The way out of such
+a mark, which nobody stands behind and nobody can be asked about: remove the `answering` entry from
+`<run>/.vault-agent/pending.json`.
+
+**Both sides read the mark (C87, 2026-11-28).** The workbench marks the pointer for its own work as well
+(`by: workbench`): from the moment the record says `running` for an answer or a continue until the outputs
+of the next pause are written; the end and a crash leave a pointer without it, and so does the page's
+*Cancel* — a cancelled answer is an `interrupted` run, as a cancelled run is. And `resume` reads the mark
+before it touches the thread:
+
+| `resume` finds | It does |
+|---|---|
+| a mark whose process lives, or cannot be asked | nothing: exit 1, „The workbench is at work on the run …" or „Another `vault-agent resume` is at work on the run …" with the process, the machine and the time, and the way out above. `--discard` is refused too. Neither the pointer nor the record is changed |
+| a mark on a paused pointer whose process has ended | says so („Continuing the run …: … that was answering it … ended before the run reached its next checkpoint"), continues the thread to its next checkpoint and reports that one. **An answer given with the command is not applied**, and the command says so: the thread no longer waits at the checkpoint the answer was written for. The record lists a continue. In a terminal without decision flags the checkpoint reached is then asked at the prompt |
+| no mark | what it did before |
+
+The prompt reads the mark once more when its answer is confirmed — it may have waited for minutes. Before
+this, a `resume` sent while the workbench's modeler worked was taken, ran the modeler a second time in its
+own process, and its answer was lost; two terminals on one run did the same. What the mark does not cover:
+two commands started in the same instant both find no mark (it is read, then written, without a lock), and
+a prompt that waited while another process answered *and finished* gives its answer to the checkpoint the
+run is at now. A process that ended between its mark and its first step cannot be told from one that ended
+later: the rule is the same, the run pauses where it waited, and the answer is given again.
 
 ## 14.6 The console (WP68)
 

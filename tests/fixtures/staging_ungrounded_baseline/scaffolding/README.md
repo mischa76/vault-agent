@@ -30,3 +30,13 @@ up with two open relationships and a record whose end precedes its start, withou
 `tests/<satellite>__one_open_per_driving_key.sql` and `tests/<satellite>__end_after_start.sql`
 fail `dbt build` when that happened; rebuild the satellite with `--full-refresh` and load the
 batches in order.
+
+## Link keys against their hubs
+
+`models/raw_vault/link_keys.yml` holds one dbt `relationships` test per link participation: every
+hub key a link carries must be a row of its hub. A missing participant passes — it sits on the
+hub's zero key, which the hub holds. A test that finds rows means the link joins nothing
+there: a stage bound to a column of another meaning (an alias onto an id where the hub is
+keyed on a number), or a source row that arrived before its hub's. The severity is `warn`:
+`dbt build` goes on and reports `WARN` with the number of rows — read it, a green build with
+a warning here is a vault with links that lead nowhere.

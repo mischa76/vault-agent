@@ -13,13 +13,17 @@ export interface Route {
 export function parseRoute(pathname: string): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const route: Route = { project: null, run: null, perspective: "project" };
+  let named = false;
   for (let i = 0; i < parts.length; i += 2) {
     const key = parts[i], value = parts[i + 1];
     if (key === "p" && value) route.project = value;
     else if (key === "r" && value) route.run = value;
-    else if (key === "v" && value && (PERSPECTIVES as string[]).includes(value)) route.perspective = value as Perspective;
+    else if (key === "v" && value && (PERSPECTIVES as string[]).includes(value)) { route.perspective = value as Perspective; named = true; }
   }
-  if (route.run && route.perspective === "project") route.perspective = "run";
+  // A run's address that names no perspective opens the run. One that names `project` is the
+  // „Project" tab of an open run and stays the project (C83: the rewrite took every `project`,
+  // so that tab did nothing).
+  if (route.run && !named) route.perspective = "run";
   return route;
 }
 

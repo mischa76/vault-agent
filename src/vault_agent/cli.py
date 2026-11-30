@@ -10,8 +10,12 @@ without the graph or an API key; the ``run`` command wires the graph to it.
 import asyncio
 import json
 import logging
+import os
 import re
+import shlex
+import socket
 import sys
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -41,7 +45,12 @@ from vault_agent.agents.orchestrator import (
     review_queue_layout,
     status_line,
 )
-from vault_agent.bindings import check_stage_bindings, parse_bind, pending_stage_bindings
+from vault_agent.bindings import (
+    check_stage_bindings,
+    format_bind,
+    parse_bind,
+    pending_stage_bindings,
+)
 from vault_agent.config import LLMOptions, source_url_from_environment
 from vault_agent.existing_model import (
     BRIDGE_DECISIONS_FILENAME,
@@ -54,6 +63,7 @@ from vault_agent.existing_model import (
     load_carried_bindings,
     load_declined_bridges,
     load_existing_catalogue,
+    load_existing_delivery_tracking,
     load_existing_model,
     load_existing_naming,
     stage_aliases,
@@ -479,6 +489,144 @@ def _pending_path(out_dir: Path) -> Path:
     return _checkpoint_dir(out_dir) / "pending.json"
 
 
+# C82: a run folder the workbench manages carries its record, ``run.json``; there a finalised
+# run's state is kept beside the trace (``state.json``, WP69 §2.3) by whoever finalises it — the
+# workbench or a terminal's ``resume``. The thread is pruned at that moment, so without the file
+# the workbench could neither tell a finalised run from a discarded one nor serve its model. A
+# folder without the record (every plain CLI run) gets no such file.
+WORKBENCH_RUN_FILE = "run.json"
+FINAL_STATE_FILE = "state.json"
+
+
+def _keep_final_state(out_dir: Path, state: VaultAgentState) -> None:
+    if (out_dir / WORKBENCH_RUN_FILE).is_file():
+        (_checkpoint_dir(out_dir) / FINAL_STATE_FILE).write_text(
+            state.model_dump_json(), encoding="utf-8"
+        )
+
+
+def _write_record(path: Path, data: dict[str, Any]) -> None:
+    """A run's ``run.json``, written beside the record and moved over it: a reader — another
+    thread of the workbench, or the workbench while a terminal writes — sees the old file or
+    the new one, never one caught between truncation and the last byte (C82)."""
+    scratch = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    scratch.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(scratch, path)
+
+
+def _resume_command(
+    out: str,
+    *,
+    owner: list[str] | None = None,
+    accept: bool = False,
+    mappings: Path | None = None,
+    map_: list[str] | None = None,
+    resolutions: Path | None = None,
+    resolve: list[str] | None = None,
+    link: list[str] | None = None,
+    no_link: list[str] | None = None,
+    bind: list[str] | None = None,
+    bridge: list[str] | None = None,
+    no_bridge: list[str] | None = None,
+    key: list[str] | None = None,
+    key_reason: list[str] | None = None,
+    trace: bool = True,
+    interactive: bool | None = None,
+    write: bool = True,
+) -> list[str]:
+    """`vault-agent resume` with these options, as the words of a command line — the order the
+    workbench writes its own equivalents in. A file option is written as an absolute path, so
+    the line means the same from any folder; a default is left out."""
+    words = ["vault-agent", "resume", "--out", out]
+    for flag, values in (("--owner", owner),):
+        words += [w for v in values or [] for w in (flag, v)]
+    if resolutions is not None:
+        words += ["--resolutions", str(resolutions.resolve())]
+    repeated: tuple[tuple[str, list[str] | None], ...] = (
+        ("--resolve", resolve), ("--link", link), ("--no-link", no_link),
+        ("--bridge", bridge), ("--no-bridge", no_bridge),
+    )
+    for flag, values in repeated:
+        words += [w for v in values or [] for w in (flag, v)]
+    if mappings is not None:
+        words += ["--mappings", str(mappings.resolve())]
+    for flag, values in (("--map", map_), ("--bind", bind), ("--key", key),
+                         ("--key-reason", key_reason)):
+        words += [w for v in values or [] for w in (flag, v)]
+    if accept:
+        words.append("--accept")
+    if not trace:
+        words.append("--no-trace")
+    if not write:
+        words.append("--no-write")
+    if interactive is not None:
+        words.append("--interactive" if interactive else "--no-interactive")
+    return words
+
+
+def _record_terminal_resume(
+    out: Path, *, extra: tuple[str, ...] = (), phase: str | None = None,
+    continues: bool = False, **options: Any,
+) -> None:
+    """C82, follow-up: in a workbench's run folder, `resume` adds what it is about to do to the
+    run's record — the workbench follows the run's status but cannot know the command. The line
+    goes to ``cli_equivalents`` (so the list replays the run again), to ``terminal_commands``
+    (which lines came from a terminal, and when) and, for a checkpoint's answer, to
+    ``checkpoints``. ``continues``: the command that continues a crashed run is already listed
+    where the workbench noticed the crash, and is not listed twice. A folder without the record
+    — every plain CLI run — gets nothing; a record that cannot be read is left as it is."""
+    record = out / WORKBENCH_RUN_FILE
+    if not record.is_file():
+        return
+    try:
+        data = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    # the folder as the record names it, where that is this folder — the form the list uses
+    named = data.get("out_dir")
+    here = out.resolve()
+    folder = named if isinstance(named, str) and Path(named).resolve() == here else str(here)
+    line = shlex.join([*_resume_command(folder, **options), *extra])
+    listed = list(data.get("cli_equivalents") or [])
+    if not (continues and listed and listed[-1] == line):
+        listed.append(line)
+    data["cli_equivalents"] = listed
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    data["terminal_commands"] = [*(data.get("terminal_commands") or []),
+                                 {"at": stamp, "command": line}]
+    if phase is not None:
+        data["checkpoints"] = [*(data.get("checkpoints") or []),
+                               {"phase": phase, "command": line}]
+    _write_record(record, data)
+
+
+def _paused_phase(out: Path, thread_id: str) -> str | None:
+    """Which checkpoint a paused thread waits at, in the workbench's words — ``None`` where the
+    thread cannot be read (the resume that follows reports what is wrong with it)."""
+    try:
+        state = asyncio.run(_paused_state(out, thread_id))
+    except Exception:  # noqa: BLE001 - the record must not stop a resume
+        return None
+    return "resolution" if _paused_at_resolution(state) else "signoff"
+
+
+def _checkpoint_signature(out_dir: Path) -> tuple[tuple[int, int] | None, ...]:
+    """C82: what the checkpoint database's files look like from outside — modification time and
+    size of the database and of its write-ahead log. Not a reading of the thread: a key that
+    changes whenever any process has written a checkpoint, cheap enough to ask on every read."""
+    def stat(path: Path) -> tuple[int, int] | None:
+        try:
+            found = path.stat()
+        except OSError:
+            return None
+        return (found.st_mtime_ns, found.st_size)
+
+    database = Path(_checkpoint_db(out_dir))
+    return (stat(database), stat(database.with_name(database.name + "-wal")))
+
+
 # ``pending.json`` is SINGLE-SLOT per output directory: one unfinished run per ``--out``.
 # Concurrent runs into one directory are unsupported (they would overwrite each other's
 # pointer); the run-start pruning below relies on this to recognise orphaned threads.
@@ -513,7 +661,131 @@ def _write_pending(
     if llm is not None and not llm.is_default():
         # WP113: the models and endpoint the run started with — resume/continue rebuild them.
         payload["llm"] = llm.model_dump()
-    path.write_text(json.dumps(payload), encoding="utf-8")
+    _write_pointer(path, payload)
+
+
+def _write_pointer(path: Path, payload: dict[str, Any]) -> None:
+    """The pointer, written beside the file and moved over it (C85): the workbench reads it on
+    every read of a run a terminal may be writing, and must see the old file or the new one."""
+    scratch = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    scratch.write_text(json.dumps(payload), encoding="utf-8")
+    os.replace(scratch, path)
+
+
+# C85: while a `resume` works on the thread — from the answer it is about to give until the
+# outputs of the next pause are written — the pointer says so: since when, which process, on
+# which machine. Without it the pointer said ``paused`` all through a modeler's minutes, and a
+# reader took the thread's half-way state for a checkpoint. A pause, the end and a crash each
+# leave a pointer without the mark; a process stopped at work (Ctrl-C, a kill) leaves it
+# behind, and a mark whose process is gone is how a reader tells that.
+# C87: the mark is read by `resume` as well, and set by the workbench for its own answer or
+# continue — it says who set it (``by``), so each side can name the other and the workbench can
+# tell its own mark from a terminal's.
+ANSWERING = "answering"
+BY_TERMINAL = "terminal"
+BY_WORKBENCH = "workbench"
+
+
+def _mark_answering(out_dir: Path, by: str = BY_TERMINAL) -> None:
+    """Mark the pending pointer as being answered by this process. No pointer, or one that
+    cannot be read: nothing is marked — the command that follows reports what is wrong."""
+    try:
+        pending = _read_pending(out_dir)
+    except (OSError, ValueError):
+        return
+    if pending is None:
+        return
+    pending[ANSWERING] = {
+        "since": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "pid": os.getpid(), "host": socket.gethostname(), "by": by,
+    }
+    _write_pointer(_pending_path(out_dir), pending)
+
+
+def _unmark_answering(out_dir: Path, by: str = BY_TERMINAL) -> None:
+    """Take this process's mark off the pointer; another process's mark is not this one's to
+    remove, and a pointer written anew since (a crash's, a pause's) carries none."""
+    try:
+        pending = _read_pending(out_dir)
+    except (OSError, ValueError):
+        return
+    mark = _answering(pending) if pending else None
+    if pending is None or mark is None:
+        return
+    if not _own_mark(mark, by):
+        return
+    del pending[ANSWERING]
+    _write_pointer(_pending_path(out_dir), pending)
+
+
+def _answering(pending: dict[str, Any]) -> dict[str, Any] | None:
+    """The pointer's mark as a reader takes it — ``since``, ``pid``, ``host``, ``by`` — or
+    ``None`` where there is none; an entry of another shape (the file may be edited by hand) is
+    none. A mark that does not say who set it is a terminal's: the only kind before C87."""
+    mark = pending.get(ANSWERING)
+    if not isinstance(mark, dict):
+        return None
+    since, pid, host = mark.get("since"), mark.get("pid"), mark.get("host")
+    if not (isinstance(since, str) and isinstance(host, str) and type(pid) is int):
+        return None
+    by = BY_WORKBENCH if mark.get("by") == BY_WORKBENCH else BY_TERMINAL
+    return {"since": since, "pid": pid, "host": host, "by": by}
+
+
+def _own_mark(mark: dict[str, Any], by: str) -> bool:
+    """Whether this process set the mark, as the side it is (`by`)."""
+    return bool(
+        mark["pid"] == os.getpid() and mark["host"] == socket.gethostname() and mark["by"] == by
+    )
+
+
+def _answerer_gone(mark: dict[str, Any]) -> bool:
+    """Whether the process that set the mark is known to have ended. Only a process of this
+    machine can be asked (signal 0: nothing is sent, the number is looked up); a mark from
+    another machine, or on a platform without that question, is never judged gone. A number
+    the system has given to a new process reads as alive — the mark's time is shown for that."""
+    if mark["host"] != socket.gethostname() or os.name != "posix":
+        return False
+    try:
+        os.kill(mark["pid"], 0)
+    except ProcessLookupError:
+        return True
+    except OSError:  # PermissionError: the process exists and is another user's
+        return False
+    return False
+
+
+def _at_work(out_dir: Path) -> dict[str, Any] | None:
+    """C87: the mark of a process that is at work on this folder's run — one that lives, or
+    that cannot be asked — or ``None``. What a `resume` reads before it touches the thread."""
+    try:
+        pending = _read_pending(out_dir)
+    except (OSError, ValueError):
+        return None
+    mark = _answering(pending) if pending else None
+    return None if mark is None or _answerer_gone(mark) else mark
+
+
+def _marked_by(mark: dict[str, Any]) -> str:
+    return "the workbench" if mark["by"] == BY_WORKBENCH else "a `vault-agent resume`"
+
+
+def _refuse_at_work(console: Console, out: Path, mark: dict[str, Any]) -> None:
+    """C87: the run is someone else's just now — say who, since when, and the ways out. A
+    second process on the thread would run the pipeline's next steps twice and lose one of the
+    two answers (measured 2026-11-28); nothing is changed here, the record included."""
+    who = "The workbench" if mark["by"] == BY_WORKBENCH else "Another `vault-agent resume`"
+    console.print(
+        f"[bold red]{who} is at work on the run[/bold red] in [cyan]{out}/[/cyan] (process "
+        f"{mark['pid']} on {mark['host']}, since {mark['since']}); this command changes "
+        f"nothing.\n"
+        f"  Wait until that process reaches the next checkpoint or the end, then answer what "
+        f"the run shows.\n"
+        f"  If the process no longer exists — a mark from another machine, a process number "
+        f"given to a new process — remove the \"{ANSWERING}\" entry from "
+        f"[cyan]{_pending_path(out)}[/cyan]."
+    )
+    raise typer.Exit(code=1)
 
 
 def _read_pending(out_dir: Path) -> dict[str, Any] | None:
@@ -692,9 +964,11 @@ async def _invoke_checkpointed(
                 await _rescue(out_dir, thread_id, input_doc, compiled, config, exc, write, llm)
                 raise
             paused = "__interrupt__" in result
+            state = _state_from_result(result)
             if not paused:
+                _keep_final_state(out_dir, state)  # C82: before the thread goes
                 await saver.adelete_thread(thread_id)
-    return _state_from_result(result), paused
+    return state, paused
 
 
 async def _rescue(
@@ -1121,10 +1395,15 @@ def _multi_source_unresolved(state: VaultAgentState) -> set[str]:
 
     A key whose normalised name is a column in >= 2 declared source tables needs a ``sources:``
     multi-feed resolution, which the prompt cannot express (WP10 §2.4); it is listed with the
-    file-based pointer and never prompted (capability-parity rule)."""
+    file-based pointer and never prompted (capability-parity rule).
+
+    An unresolved concept is stored by its key (``entity::label``, WP32); the column is the
+    label's. The whole key was compared until 2026-11-27, so a concept with an entity never
+    counted — it was prompted for one source, and the workbench did not list it."""
     deferred: set[str] = set()
     for concept in state.mappings.unresolved:
-        norm = normalize_identifier(concept)
+        label, _entity = split_concept_key(concept)
+        norm = normalize_identifier(label)
         tables = {
             table.table
             for table in state.source_schemas
@@ -1209,6 +1488,15 @@ def _pending_bridge_groups(state: VaultAgentState) -> dict[str, list[BridgePropo
     return groups
 
 
+def _bridge_path_line(state: VaultAgentState | None, path: str) -> str:
+    """A proposed path as the terminal lists it — C92 (b): with the note where it enters a hub
+    by one role and leaves it by another."""
+    from vault_agent.agents.business_vault_generator import bridge_role_note
+
+    note = bridge_role_note(path, state.dv_model) if state is not None else None
+    return path + (f"  [dim]— {note}[/dim]" if note else "")
+
+
 def _bridge_group_title(paths: list[BridgeProposal]) -> str:
     from vault_agent.agents.business_vault_generator import bridge_group_parts
 
@@ -1238,7 +1526,7 @@ def _collect_bridge_decision(console: Console, state: VaultAgentState) -> dict[s
         for line in paths[0].evidence:
             console.print(f"    [dim]{line}[/dim]")
         for number, proposal in enumerate(paths, start=1):
-            console.print(f"    {number}. {proposal.path}")
+            console.print(f"    {number}. {_bridge_path_line(state, proposal.path)}")
         chosen: BridgeProposal | None = None
         if _prompter.confirm(console, f"Build a bridge {title}?", default=False):
             chosen = paths[0]
@@ -1257,6 +1545,17 @@ def _collect_bridge_decision(console: Console, state: VaultAgentState) -> dict[s
     return answers
 
 
+# C91 (c): said once where an alias is typed — the check sees that the relation has the column,
+# never what it means. The workbench's bindings section carries the same sentence.
+ALIAS_CAUTION = (
+    "An alias must name a column of the same meaning as the stage column — the hub's key under "
+    "another name. An id where the hub is keyed on a number is accepted, builds, and joins no hub "
+    "row; only the build's link-key tests (models/raw_vault/link_keys.yml) then warn. Where the "
+    "relation carries only an id, leave the stage unbound: the remedy is the foreign key, "
+    "declared in the source schema or inferred and allowed at the resolution checkpoint."
+)
+
+
 def _collect_binding_decision(
     console: Console, state: VaultAgentState
 ) -> dict[str, StageBinding]:
@@ -1267,7 +1566,9 @@ def _collect_binding_decision(
     not. A refused answer is asked again with the refusal in the question; Enter skips the stage
     (it stays inferred, as the review queue says)."""
     answers: dict[str, StageBinding] = {}
-    for pending in pending_stage_bindings(state):
+    for n, pending in enumerate(pending_stage_bindings(state)):
+        if n == 0:
+            console.print(f"  [dim]{ALIAS_CAUTION}[/dim]", soft_wrap=True)
         stage = pending["stage"]
         why = (
             f"{pending['tried']} was refused: it lacks a column the stage hashes"
@@ -1363,7 +1664,30 @@ def _interactive_checkpoint(
             owners, True, overrides, {}, resolutions, links, bindings, bridges=bridges,
             keys=keys,
         )
-        state, paused = asyncio.run(_resume_pipeline(out, thread_id, decision, trace))
+        # C87: the prompt may have waited for minutes — another process may be at the thread.
+        if (busy := _at_work(out)) is not None:
+            _refuse_at_work(console, out, busy)
+        # C82, follow-up: the answers typed here, as the flags that say the same.
+        _record_terminal_resume(
+            out, phase="resolution" if at_resolution else "signoff",
+            owner=owners, accept=True,
+            map_=[f"{concept}={target}" for concept, target in overrides.items()],
+            resolve=[f"{concept}={answer}" for concept, answer in resolutions.items()],
+            link=[k for k, build in links.items() if build],
+            no_link=[k for k, build in links.items() if not build],
+            bind=[format_bind(stage, binding) for stage, binding in bindings.items()],
+            bridge=[path for path, build in bridges.items() if build],
+            no_bridge=[path for path, build in bridges.items() if not build],
+            key=[f"{table}={'+'.join(a['columns'])}" for table, a in keys.items()],
+            key_reason=[f"{table}={a['reason']}" for table, a in keys.items() if a.get("reason")],
+            trace=trace,
+        )
+        _mark_answering(out)  # C85: from here the thread is being worked on
+        try:
+            state, paused = asyncio.run(_resume_pipeline(out, thread_id, decision, trace))
+        except Exception:
+            _unmark_answering(out)  # as in `_resume_paused`
+            raise
         _print_summary(console, state)
         counts = write_outputs(state, out)
         _report_written(console, counts, out)
@@ -1373,6 +1697,7 @@ def _interactive_checkpoint(
             return state
         # Paused again — the resolution checkpoint handing over to sign-off, in the normal
         # case. Loop with the new state and answer that one too.
+        _unmark_answering(out)  # C85: the next checkpoint is there, its outputs are written
 
 
 def _subtype_note(proposal: ResolutionProposal, state: VaultAgentState) -> str:
@@ -1685,7 +2010,7 @@ def _report_paused(
         for paths in bridge_groups.values():
             console.print(f"  [yellow]{_bridge_group_title(paths)}[/yellow]")
             for proposal in paths:
-                console.print(f"    {proposal.path}")
+                console.print(f"    {_bridge_path_line(state, proposal.path)}")
         console.print(
             f"  [cyan]vault-agent resume --out {out} --bridge \"<path>\"[/cyan]   (build one)\n"
             f"  [cyan]vault-agent resume --out {out} --no-bridge \"<path>\"[/cyan]  (decline one)"
@@ -1985,6 +2310,15 @@ def run(
                  "'hub:role'; WP115, ADR-0016); repeatable; needs the as-of bounds.",
         ),
     ] = None,
+    track_deliveries: Annotated[
+        bool | None,
+        typer.Option(
+            "--track-deliveries/--no-track-deliveries",
+            help="Generate a tracking table per satellite (AutomateDV's xts: which load "
+                 "delivered which key) and a last-seen view per hub or link (ADR-0022). "
+                 "Default: off; an extension keeps the choice of the vault it extends.",
+        ),
+    ] = None,
 ) -> None:
     """Run the full pipeline on a requirements document and write the artifacts."""
     console = Console()
@@ -1995,6 +2329,10 @@ def run(
             as_of_start=as_of_start.date() if as_of_start else None,
             as_of_end=as_of_end.date() if as_of_end else None,
             as_of_grain=as_of_grain,  # type: ignore[arg-type]  # pydantic validates the literal
+            track_deliveries=(  # C59: the flag, else the extended vault's choice
+                track_deliveries if track_deliveries is not None
+                else (load_existing_delivery_tracking(existing) if existing else False)
+            ),
         )
     except ValidationError as exc:
         console.print(
@@ -2169,11 +2507,23 @@ def _resume_paused(
         raise typer.Exit(code=1) from exc
 
     console.print(f"[bold]Resuming[/bold] paused run in [cyan]{out}/[/cyan] …\n")
+    if (out / WORKBENCH_RUN_FILE).is_file():  # C82, follow-up: the command, once it is valid
+        _record_terminal_resume(
+            out, phase=_paused_phase(out, thread_id),
+            owner=owner, accept=accept, mappings=mappings, map_=map_, resolutions=resolutions,
+            resolve=resolve, link=link, no_link=no_link, bind=bind, bridge=bridge,
+            no_bridge=no_bridge, key=key, key_reason=key_reason, trace=trace,
+            interactive=interactive, write=write,
+        )
+    _mark_answering(out)  # C85: from here the thread is being worked on
     try:
         state, paused = asyncio.run(
             _resume_pipeline(out, thread_id, decision, trace, input_doc, write)
         )
     except Exception as exc:  # noqa: BLE001 - surface any runtime failure cleanly to the CLI
+        # C85: a crash's pointer is written anew and carries no mark; a failure before the
+        # graph ran (no agents, no database) leaves the checkpoint as it was — unmarked again.
+        _unmark_answering(out)
         console.print(f"[bold red]Resume failed:[/bold red] {exc}")
         _report_crashed(console, out)
         if _DEBUG:
@@ -2188,6 +2538,8 @@ def _resume_paused(
         console.print("\n[dim]--no-write: nothing written to disk.[/dim]")
 
     if paused:
+        # C85: only now — the checkpoint a reader finds next has its outputs on disk.
+        _unmark_answering(out)
         _report_paused(console, out, write, state)
     else:
         # Finalised: the run state goes regardless of --no-write — it governs artifacts, and
@@ -2351,10 +2703,17 @@ def resume(
         raise typer.Exit(code=1)
     thread_id = pending["thread_id"]
     phase = _pending_phase(pending)
+    # C87: `resume` reads the mark too. A process at work keeps this command out — the discard
+    # as well; a mark whose process is gone on a paused pointer is a run stopped at work.
+    mark = _answering(pending)
+    if mark is not None and not _answerer_gone(mark):
+        _refuse_at_work(console, out, mark)
+    stopped = mark if mark is not None and phase == PENDING_PAUSED else None
 
     if discard:
         # The escape hatch for a run not worth continuing (a deterministic failure, an input
         # that was wrong in the first place): drop the thread AND the pointer, and say so.
+        _record_terminal_resume(out, extra=("--discard",))  # C82, follow-up
         asyncio.run(_discard_pending(out, thread_id))
         console.print(
             f"[bold]Discarded[/bold] the {phase} run (thread {thread_id}) in "
@@ -2363,12 +2722,38 @@ def resume(
         )
         return
 
-    if phase == PENDING_CRASHED:
-        error = pending.get("error", "unknown error")
-        console.print(
-            f"[bold]Continuing[/bold] crashed run in [cyan]{out}/[/cyan] "
-            f"(it failed with: {error}) …\n"
-        )
+    flagged = _has_decision_flags(
+        owner, accept, mappings, map_, resolutions, resolve, link, no_link, bind,
+        bridge, no_bridge, key,
+    )
+    if phase == PENDING_CRASHED or stopped is not None:
+        if stopped is not None:
+            # C87: the thread holds whatever the stopped process had done — the decision it
+            # applied, perhaps a step or two — and waits at no checkpoint anyone has seen. An
+            # answer given to such a thread continues it and is dropped (measured on the
+            # installed LangGraph, 2026-11-28); so the run is continued, as a crashed one is,
+            # and an answer given with this command is said not to be applied.
+            console.print(
+                f"[bold]Continuing[/bold] the run in [cyan]{out}/[/cyan]: {_marked_by(stopped)} "
+                f"that was answering it (process {stopped['pid']}, since {stopped['since']}) "
+                f"ended before the run reached its next checkpoint …"
+            )
+            if flagged:
+                console.print(
+                    "[yellow]The answer given with this command is not applied[/yellow]: it "
+                    "was written for a checkpoint the run is no longer at. Answer the one the "
+                    "run reaches."
+                )
+            console.print()
+        else:
+            error = pending.get("error", "unknown error")
+            console.print(
+                f"[bold]Continuing[/bold] crashed run in [cyan]{out}/[/cyan] "
+                f"(it failed with: {error}) …\n"
+            )
+        # C82, follow-up: the continue — listed once, also where the workbench announced it
+        _record_terminal_resume(out, continues=True, trace=trace, write=write)
+        _mark_answering(out)  # C85: the thread is being worked on
         try:
             state, paused = asyncio.run(
                 _continue_pipeline(
@@ -2376,10 +2761,12 @@ def resume(
                 )
             )
         except Exception as exc:  # noqa: BLE001 - surface any runtime failure cleanly
+            _unmark_answering(out)  # C85: as in `_resume_paused`
             # The rescue already refreshed the crashed pending file with THIS error, so the
             # thread stays continuable; a deterministic failure simply repeats until the human
             # fixes the cause or discards the run.
-            console.print(f"[bold red]The run failed again:[/bold red] {exc}")
+            again = " again" if phase == PENDING_CRASHED else ""
+            console.print(f"[bold red]The run failed{again}:[/bold red] {exc}")
             _report_crashed(console, out)
             if _DEBUG:
                 raise
@@ -2401,14 +2788,15 @@ def resume(
         # then handle the checkpoint exactly as `run` does — decision flags apply
         # immediately, a TTY prompts, a pipe prints the instructions. What must NOT happen
         # is deciding for the human: they have not seen this checkpoint yet.
+        # The pointer is written anew: paused, without the mark of this continue (C85), and
+        # with the models the run started with — they were dropped here until 2026-11-28, and
+        # the answer that followed ran on the default models and endpoint.
         input_path = Path(pending.get("input", "unknown"))
-        _write_pending(out, thread_id, input_path)
+        _write_pending(out, thread_id, input_path, llm=_pending_llm(pending))
         pending = {"thread_id": thread_id, "input": str(input_path)}
-        if not _has_decision_flags(
-            owner, accept, mappings, map_, resolutions, resolve, link, no_link, bind,
-            bridge, no_bridge, key,
-        ):
-            if write and _is_interactive(interactive):
+        # C87: after a stopped answer the flags of this command are never applied (said above).
+        if stopped is not None or not flagged:
+            if not flagged and write and _is_interactive(interactive):
                 state = _interactive_checkpoint(console, out, thread_id, state, trace)
             else:
                 _report_paused(console, out, write, state)

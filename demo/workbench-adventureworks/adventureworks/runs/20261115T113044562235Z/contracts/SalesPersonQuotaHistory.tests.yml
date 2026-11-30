@@ -1,8 +1,0 @@
-version: 2
-models:
-- name: stg_SalesPersonQuotaHistory
-  columns:
-  - name: BUSINESSENTITYID
-    tests:
-    - unique
-    - not_null

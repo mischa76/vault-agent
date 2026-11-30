@@ -95,7 +95,18 @@ export interface Run extends RunSummary {
   out_dir: string;
   cli_equivalents: string[];
   checkpoints?: CheckpointRecord[];
+  /** C82: the run left `paused` by a `vault-agent resume` in a terminal — what the workbench found, and when. */
+  terminal?: { noticed: string; status: RunStatus }[];
+  /** C82, follow-up: the lines of `cli_equivalents` a terminal's `resume` wrote itself, and when. */
+  terminal_commands?: { at: string; command: string }[];
+  /** C85: a terminal's `resume` is at work on the run's thread — read from the run folder on every
+   *  read, never stored in the record; `null` when nobody is. */
+  answering?: Answering | null;
 }
+
+/** C85: the mark `resume` holds on the pending pointer while it works. C87: `by` says who set it —
+ *  a terminal's `resume`, or another workbench's process (this one's own mark is never sent). */
+export interface Answering { since: string; pid: number; host: string; by?: "terminal" | "workbench" }
 
 export interface TraceEvent {
   ts: string;
@@ -183,6 +194,9 @@ export interface BridgeProposal {
   group?: string;
   links?: string[];
   hub?: string | null;
+  // C92 (b): where the path enters a hub by one role and leaves it by another — a row of such a
+  // bridge needs one key of the hub in both roles.
+  role_change?: string | null;
 }
 
 // WP125/WP126 (ADR-0021): a contested hub key — a technical primary key against a declared natural
@@ -211,6 +225,8 @@ export interface Checkpoint {
   disclosures: number;
   items: ReviewItem[];
   unresolved: Unresolved[];
+  // C78: ratifies the run's edited mappings.review.yml; null when no key needs it.
+  mappings_command?: string | null;
   links: LinkDecision[];
   resolutions: ResolutionDecision[];
   answers: string[];
@@ -320,6 +336,13 @@ export interface ApiErrorBody {
   detail: string | unknown;
 }
 
+// C50: what the 409 for an input a run has read says in fields — the runs, and a name that is free.
+export interface InputInUse {
+  name: string;
+  readers: string[];
+  free_name: string;
+}
+
 // WP113 (C3): what a project pins for its runs, what a run effectively takes, and the environment
 // it inherits — the key only as set / not set, never its value.
 // WP114 (C3): the physical naming profile the project's runs generate under.
@@ -341,6 +364,7 @@ export interface ProjectSettings {
   heavy_model?: string | null;
   anthropic_base_url?: string | null;
   naming?: NamingProfile | null;
+  track_deliveries?: boolean | null; // C59 (ADR-0022): the CLI's --track-deliveries, pinned
 }
 
 export interface ProjectSettingsView {

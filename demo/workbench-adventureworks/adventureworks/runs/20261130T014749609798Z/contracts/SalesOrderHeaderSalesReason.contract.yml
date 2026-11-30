@@ -1,0 +1,50 @@
+spec-version: 1.0.0
+name: SalesOrderHeaderSalesReason
+namespace: source
+dataAssetResourceName: datastore://source/SalesOrderHeaderSalesReason
+doc: Association between sales orders and the sales reasons recorded for them (many-to-many
+  link between SalesOrderHeader and SalesReason), staged from the source. The contract
+  enforces the declared schema, composite business key and not-null rules; no value-level
+  thresholds are mandated by the requirements.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: SalesOrderID
+  description: Identifier of the sales order (header) the reason applies to; references
+    SalesOrderHeader.SalesOrderID.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: SalesReasonID
+  description: Identifier of the sales reason associated with the order; references
+    SalesReason.SalesReasonID.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the record was last modified in the source.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

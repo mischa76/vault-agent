@@ -283,5 +283,10 @@ FLAGS: dict[str, str] = {
         "A bridge was generated along a named or ratified path over the as-of spine, each link "
         "valid by its effectivity satellite or its load date; rebuilt whole."
     ),
+    FlagKind.DELIVERIES_TRACKED: (
+        "Delivery tracking was generated: a tracking table per satellite and a last-seen view "
+        "per hub or link. A key missing from a load is a deleted key only where the source "
+        "delivers in full; the load date must be the delivery's."
+    ),
     FlagKind.GENERIC: "Untyped work for a human; not provenance.",
 }

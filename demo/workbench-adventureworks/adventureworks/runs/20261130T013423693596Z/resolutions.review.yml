@@ -1,0 +1,106 @@
+# Entity resolution against the existing vault — review & ratify (WP29).
+# resolution: <existing construct name> | NEW | same_as_candidate | unresolved
+# Then:  vault-agent resume --resolutions <this file>
+# Or:    vault-agent resume --resolve "concept=hub_name"
+# A merge is applied ONLY after you ratify it — an unratified proposal never
+# steers the modeler, because a wrong merge writes foreign keys into live history.
+resolutions:
+- concept: employee::NationalIDNumber
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - No existing hub has a national ID as its business key. No cross-reference ties
+    it to an existing construct.
+  - It is an alternate identifier or attribute of Employee, which is already keyed
+    by BusinessEntityID. It is not a separate hub-worthy match to anything existing.
+  confidence: 0.5
+  ratification_status: accepted
+- concept: employee::BusinessEntityID
+  resolution: hub_business_entity
+  category: exact_key
+  evidence:
+  - 'Employee.BusinessEntityID comment: ''Foreign key to BusinessEntity.BusinessEntityID'';
+    an explicit cross-reference.'
+  - hub_business_entity has business key BusinessEntityID, sourced from BusinessEntity,
+    the same identifier.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: employee::LoginID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - LoginID ('Network login') matches no existing hub key. sat_business_entity_credential
+    concerns Password, and nothing links LoginID to it.
+  - It is an employee attribute or alternate key, not an existing identifier.
+  confidence: 0.5
+  ratification_status: accepted
+- concept: department::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Name is the alternate key of Department, a new lookup. The existing hubs keyed
+    by 'Name' (address type, contact type, state province) are different concepts.
+  - A shared column name is not evidence of a shared concept, and no cross-reference
+    is provided.
+  confidence: 0.6
+  ratification_status: accepted
+- concept: department::DepartmentID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Department is a lookup of company departments. No existing hub models departments
+    or has DepartmentID as its key.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: department group::GroupName
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - GroupName is the name of the group a department belongs to. No existing construct
+    models organisational groupings.
+  confidence: 0.6
+  ratification_status: accepted
+- concept: shift::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Shift.Name describes a work shift. No existing hub models shifts; the other hubs
+    keyed 'Name' are unrelated concepts.
+  confidence: 0.6
+  ratification_status: accepted
+- concept: shift::ShiftID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Shift is a work shift lookup table. No existing hub has ShiftID as its key or
+    models shifts.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: job candidate::JobCandidateID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - JobCandidateID is the primary key of résumés submitted by applicants. No existing
+    hub has this key.
+  - Its optional BusinessEntityID is a reference to Employee only if the candidate
+    was hired. It does not make the candidate an existing entity.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: employee department assignment::BusinessEntityID + DepartmentID + ShiftID
+    + StartDate
+  resolution: NEW
+  category: semantic
+  evidence:
+  - This is a composite-key relationship of employee, department and shift over time.
+    No existing link connects these hubs; the existing links cover address, contact
+    and phone.
+  confidence: 0.8
+  ratification_status: accepted
+- concept: employee pay history::BusinessEntityID + RateChangeDate
+  resolution: NEW
+  category: semantic
+  evidence:
+  - Pay history keyed by employee and rate change date has no counterpart in the existing
+    vault. No existing satellite or link carries pay rates.
+  confidence: 0.8
+  ratification_status: accepted

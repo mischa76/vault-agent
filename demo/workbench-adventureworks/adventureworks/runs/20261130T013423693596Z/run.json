@@ -1,0 +1,52 @@
+{
+  "id": "adventureworks:20261130T013423693596Z",
+  "project": "adventureworks",
+  "status": "finished",
+  "thread_id": "122541a140ee41ad8e8450a525473f5f",
+  "out_dir": "demo/workbench-adventureworks/adventureworks/runs/20261130T013423693596Z",
+  "requirements": "hr_requirements.md",
+  "schema": "hr_source_schema.yml",
+  "existing_run": "adventureworks:20261130T013017969730Z",
+  "profiling": null,
+  "target_platform": "postgres",
+  "llm": {
+    "primary_model": null,
+    "heavy_model": null,
+    "anthropic_base_url": null
+  },
+  "naming": {
+    "staging_prefix": "stg_",
+    "hashkey_suffix": "_HK",
+    "hashdiff_suffix": "_HASHDIFF",
+    "load_datetime": "LOAD_DATETIME",
+    "record_source": "RECORD_SOURCE",
+    "applied_dts": "APPLIED_DTS",
+    "technical_case": "upper"
+  },
+  "business_vault": {
+    "pit": false,
+    "bridges": [],
+    "as_of_start": null,
+    "as_of_end": null,
+    "as_of_grain": "day",
+    "track_deliveries": false
+  },
+  "started": "2026-11-30T01:34:23+00:00",
+  "finished": "2026-11-30T01:36:45+00:00",
+  "error": null,
+  "cli_equivalents": [
+    "vault-agent run demo/workbench-adventureworks/adventureworks/inputs/hr_requirements.md --out demo/workbench-adventureworks/adventureworks/runs/20261130T013423693596Z --source-schema demo/workbench-adventureworks/adventureworks/inputs/hr_source_schema.yml --existing demo/workbench-adventureworks/adventureworks/runs/20261130T013017969730Z",
+    "vault-agent resume --out demo/workbench-adventureworks/adventureworks/runs/20261130T013423693596Z --accept",
+    "vault-agent resume --out demo/workbench-adventureworks/adventureworks/runs/20261130T013423693596Z --owner 'Department=John Doe <john.doe@acme.com>' --owner 'Employee=John Doe <john.doe@acme.com>' --owner 'EmployeeDepartmentHistory=John Doe <john.doe@acme.com>' --owner 'EmployeePayHistory=John Doe <john.doe@acme.com>' --owner 'JobCandidate=John Doe <john.doe@acme.com>' --owner 'Shift=John Doe <john.doe@acme.com>' --accept"
+  ],
+  "checkpoints": [
+    {
+      "phase": "resolution",
+      "command": "vault-agent resume --out demo/workbench-adventureworks/adventureworks/runs/20261130T013423693596Z --accept"
+    },
+    {
+      "phase": "signoff",
+      "command": "vault-agent resume --out demo/workbench-adventureworks/adventureworks/runs/20261130T013423693596Z --owner 'Department=John Doe <john.doe@acme.com>' --owner 'Employee=John Doe <john.doe@acme.com>' --owner 'EmployeeDepartmentHistory=John Doe <john.doe@acme.com>' --owner 'EmployeePayHistory=John Doe <john.doe@acme.com>' --owner 'JobCandidate=John Doe <john.doe@acme.com>' --owner 'Shift=John Doe <john.doe@acme.com>' --accept"
+    }
+  ]
+}

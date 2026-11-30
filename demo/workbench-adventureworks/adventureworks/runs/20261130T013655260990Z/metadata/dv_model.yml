@@ -1,0 +1,2141 @@
+hubs:
+- business_key: BusinessEntityID
+  business_key_columns: []
+  description: Company-wide party (business entity) register; persons share the same
+    business entity number, so person details hang off this hub rather than a separate
+    person hub.
+  name: hub_business_entity
+  requirement_ids:
+  - REQ-001
+  - REQ-002
+  - REQ-003
+  - REQ-004
+  - REQ-005
+  - REQ-008
+  - REQ-069
+  source_entity: BusinessEntity
+  sources:
+  - business_key_column: BusinessEntityID
+    source_table: BusinessEntity
+  - business_key_column: BusinessEntityID
+    source_table: Person
+  - business_key_column: BusinessEntityID
+    source_table: EmailAddress
+  - business_key_column: BusinessEntityID
+    source_table: Password
+  - business_key_column: BusinessEntityID
+    source_table: Employee
+  - business_key_column: BusinessEntityID
+    source_table: EmployeePayHistory
+- business_key: AddressID
+  business_key_columns: []
+  description: Postal address identified by its own address number; shareable across
+    parties.
+  name: hub_address
+  requirement_ids:
+  - REQ-001-2
+  - REQ-007-2
+  source_entity: Address
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Address type reference (Billing, Home, Shipping), keyed on name per
+    decided key.
+  name: hub_address_type
+  requirement_ids:
+  - REQ-011-2
+  - REQ-015-2
+  - REQ-060
+  source_entity: AddressType
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Contact type reference describing a person's role for an organisation,
+    keyed on name per decided key.
+  name: hub_contact_type
+  requirement_ids:
+  - REQ-037-2
+  - REQ-038-2
+  - REQ-060
+  source_entity: ContactType
+  sources: []
+- business_key: PhoneNumberTypeID
+  business_key_columns: []
+  description: Phone number type reference (home, work, mobile).
+  name: hub_phone_number_type
+  requirement_ids:
+  - REQ-039
+  - REQ-043
+  - REQ-060
+  source_entity: PhoneNumberType
+  sources: []
+- business_key: CountryRegionCode
+  business_key_columns: []
+  description: Country or region identified by ISO code.
+  name: hub_country_region
+  requirement_ids:
+  - REQ-021-2
+  - REQ-060
+  source_entity: CountryRegion
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: State or province reference, keyed on name per decided key.
+  name: hub_state_province
+  requirement_ids:
+  - REQ-022-2
+  - REQ-060
+  source_entity: StateProvince
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Register of departments, the organisational units people work in, keyed
+    on department name (decided key).
+  name: hub_department
+  requirement_ids:
+  - REQ-029
+  - REQ-030
+  source_entity: Department
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Register of working shifts, keyed on shift name (decided key).
+  name: hub_shift
+  requirement_ids:
+  - REQ-035
+  - REQ-036
+  source_entity: Shift
+  sources: []
+- business_key: JobCandidateID
+  business_key_columns: []
+  description: Job candidates whose applications are held by HR; the source candidate
+    id is the only available key.
+  name: hub_job_candidate
+  requirement_ids:
+  - REQ-065
+  - REQ-069
+  source_entity: JobCandidate
+  sources: []
+- business_key: ProductNumber
+  business_key_columns: []
+  description: Product identified by its unique product number.
+  name: hub_product
+  requirement_ids:
+  - REQ-001
+  - REQ-002
+  - REQ-003
+  source_entity: Product
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Top level of the merchandising hierarchy, identified by name.
+  name: hub_product_category
+  requirement_ids:
+  - REQ-030
+  - REQ-031
+  source_entity: ProductCategory
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Second level of the merchandising hierarchy, identified by name.
+  name: hub_product_subcategory
+  requirement_ids:
+  - REQ-030
+  - REQ-032
+  source_entity: ProductSubcategory
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Product model, identified by name; level for design, catalogue and
+    instructions.
+  name: hub_product_model
+  requirement_ids:
+  - REQ-037
+  - REQ-039
+  source_entity: ProductModel
+  sources: []
+- business_key: CultureID
+  business_key_columns: []
+  description: Language/locale designation identified by culture code.
+  name: hub_culture
+  requirement_ids:
+  - REQ-002-2
+  source_entity: Culture
+  sources: []
+- business_key: ProductDescriptionID
+  business_key_columns: []
+  description: Library entry of free-text product marketing description.
+  name: hub_product_description
+  requirement_ids:
+  - REQ-001-2
+  source_entity: ProductDescription
+  sources: []
+- business_key: ProductPhotoID
+  business_key_columns: []
+  description: Product photograph library entry.
+  name: hub_product_photo
+  requirement_ids:
+  - REQ-007-2
+  - REQ-008-2
+  source_entity: ProductPhoto
+  sources: []
+- business_key: IllustrationID
+  business_key_columns: []
+  description: Technical illustration used in manufacturing instructions.
+  name: hub_illustration
+  requirement_ids:
+  - REQ-014-2
+  source_entity: Illustration
+  sources: []
+- business_key: DocumentNode
+  business_key_columns: []
+  description: Entry (document or folder) in the controlled document library.
+  name: hub_document
+  requirement_ids:
+  - REQ-017-2
+  - REQ-018-2
+  - REQ-020-2
+  source_entity: Document
+  sources: []
+- business_key: UnitMeasureCode
+  business_key_columns: []
+  description: Standard unit of measure identified by short code.
+  name: hub_unit_measure
+  requirement_ids:
+  - REQ-050
+  - REQ-051
+  source_entity: UnitMeasure
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Manufacturing / inventory location identified by name.
+  name: hub_location
+  requirement_ids:
+  - REQ-001-3
+  - REQ-006-3
+  source_entity: Location
+  sources: []
+- business_key: Name
+  business_key_columns: []
+  description: Standard scrap reason (failure description).
+  name: hub_scrap_reason
+  requirement_ids:
+  - REQ-026-3
+  source_entity: ScrapReason
+  sources: []
+- business_key: WorkOrderID
+  business_key_columns: []
+  description: Work order raised to manufacture a product.
+  name: hub_work_order
+  requirement_ids:
+  - REQ-018-3
+  - REQ-019-3
+  source_entity: WorkOrder
+  sources: []
+- business_key: TransactionID
+  business_key_columns: []
+  description: Inventory transaction (stock movement), fed by both the live store
+    and the archive as one continuous history.
+  name: hub_inventory_transaction
+  requirement_ids:
+  - REQ-001-4
+  - REQ-002-4
+  - REQ-018-4
+  - REQ-019-4
+  - REQ-020-4
+  - REQ-022-4
+  source_entity: TransactionHistory
+  sources:
+  - business_key_column: TransactionID
+    source_table: TransactionHistory
+  - business_key_column: TransactionID
+    source_table: TransactionHistoryArchive
+- business_key: ProductReviewID
+  business_key_columns: []
+  description: Customer review of a product.
+  name: hub_product_review
+  requirement_ids:
+  - REQ-023-4
+  - REQ-024-4
+  source_entity: ProductReview
+  sources: []
+links:
+- connected_hubs:
+  - hub: hub_business_entity
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_address
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_address_type
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: AddressTypeID
+      surrogate_column: AddressTypeID
+      through_schema: Person
+      through_table: AddressType
+    role: null
+    source_key_column: null
+  description: Party-address relationship in a given capacity (address type); unique
+    on party, address and address type.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_business_entity_address
+  payload: []
+  requirement_ids:
+  - REQ-009-2
+  - REQ-010-2
+  - REQ-011-2
+  - REQ-012-2
+  - REQ-013-2
+  - REQ-014-2
+  - REQ-016-2
+  - REQ-017-2
+  - REQ-019-2
+  unit_of_work: BusinessEntityID + AddressID + AddressType Name (BusinessEntityAddress)
+- connected_hubs:
+  - hub: hub_business_entity
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_business_entity
+    key_translation: null
+    role: person
+    source_key_column: PersonID
+  - hub: hub_contact_type
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ContactTypeID
+      surrogate_column: ContactTypeID
+      through_schema: Person
+      through_table: ContactType
+    role: null
+    source_key_column: null
+  description: 'Organisational contact: the organisation (business entity), the person
+    acting as its contact (role-qualified business entity held in PersonID) and the
+    contact type.'
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_business_entity_contact
+  payload: []
+  requirement_ids:
+  - REQ-035-2
+  - REQ-036-2
+  - REQ-037-2
+  - REQ-039-2
+  - REQ-040-2
+  - REQ-041-2
+  - REQ-042-2
+  - REQ-043-2
+  - REQ-044-2
+  - REQ-045-2
+  - REQ-046-2
+  - REQ-047-2
+  unit_of_work: BusinessEntityID (organisation) + PersonID + ContactType Name (BusinessEntityContact)
+- connected_hubs:
+  - hub: hub_business_entity
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_phone_number_type
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: Person's telephone numbers qualified by phone number type.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_business_entity_phone_number_type
+  payload: []
+  requirement_ids:
+  - REQ-037
+  - REQ-038
+  - REQ-040
+  - REQ-041
+  unit_of_work: BusinessEntityID + PhoneNumberTypeID (PersonPhone)
+- connected_hubs:
+  - hub: hub_address
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_state_province
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: StateProvinceID
+      surrogate_column: StateProvinceID
+      through_schema: Person
+      through_table: StateProvince
+    role: null
+    source_key_column: null
+  description: State or province in which an address sits; country is derived through
+    the state.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_address_state_province
+  payload: []
+  requirement_ids:
+  - REQ-002-2
+  - REQ-003-2
+  - REQ-005-2
+  unit_of_work: AddressID + StateProvince (Address)
+- connected_hubs:
+  - hub: hub_state_province
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_country_region
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: Each state or province belongs to exactly one country or region.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_state_province_country_region
+  payload: []
+  requirement_ids:
+  - REQ-023-2
+  - REQ-024-2
+  - REQ-003-2
+  unit_of_work: StateProvince + CountryRegionCode (StateProvince)
+- connected_hubs:
+  - hub: hub_business_entity
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_department
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: DepartmentID
+      surrogate_column: DepartmentID
+      through_schema: HumanResources
+      through_table: Department
+    role: null
+    source_key_column: null
+  - hub: hub_shift
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ShiftID
+      surrogate_column: ShiftID
+      through_schema: HumanResources
+      through_table: Shift
+    role: null
+    source_key_column: null
+  description: Employee assignment to a department on a shift over time (EmployeeDepartmentHistory).
+  driving_key:
+  - hub_business_entity
+  event_timestamp: null
+  link_type: standard
+  name: link_business_entity_department_shift
+  payload: []
+  requirement_ids:
+  - REQ-040
+  - REQ-044
+  - REQ-045
+  - REQ-046
+  - REQ-047
+  - REQ-051
+  - REQ-061
+  - REQ-084
+  unit_of_work: Employee (BusinessEntityID) + department + shift assignment; StartDate
+    distinguishes stints
+- connected_hubs:
+  - hub: hub_job_candidate
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_business_entity
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: A candidate record linked to the employee it became when hired.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_job_candidate_business_entity
+  payload: []
+  requirement_ids:
+  - REQ-068
+  - REQ-069
+  - REQ-070
+  - REQ-071
+  - REQ-087
+  unit_of_work: JobCandidateID + hired employee BusinessEntityID
+- connected_hubs:
+  - hub: hub_product_subcategory
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product_category
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ProductCategoryID
+      surrogate_column: ProductCategoryID
+      through_schema: Production
+      through_table: ProductCategory
+    role: null
+    source_key_column: null
+  description: Subcategory belongs to exactly one category.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_subcategory_product_category
+  payload: []
+  requirement_ids:
+  - REQ-030
+  - REQ-033
+  - REQ-036
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product_subcategory
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ProductSubcategoryID
+      surrogate_column: ProductSubcategoryID
+      through_schema: Production
+      through_table: ProductSubcategory
+    role: null
+    source_key_column: null
+  description: Product belongs to at most one subcategory.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_product_subcategory
+  payload: []
+  requirement_ids:
+  - REQ-034
+  - REQ-035
+  - REQ-036
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product_model
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ProductModelID
+      surrogate_column: ProductModelID
+      through_schema: Production
+      through_table: ProductModel
+    role: null
+    source_key_column: null
+  description: Product belongs to at most one product model.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_product_model
+  payload: []
+  requirement_ids:
+  - REQ-038
+  - REQ-039
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_unit_measure
+    key_translation: null
+    role: size
+    source_key_column: SizeUnitMeasureCode
+  - hub: hub_unit_measure
+    key_translation: null
+    role: weight
+    source_key_column: WeightUnitMeasureCode
+  description: Units of measure in which a product's size and weight are expressed.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_unit_measure
+  payload: []
+  requirement_ids:
+  - REQ-009
+  - REQ-010
+  - REQ-011
+  - REQ-012
+  - REQ-051
+  unit_of_work: 'Product record: ProductNumber, SizeUnitMeasureCode, WeightUnitMeasureCode'
+- connected_hubs:
+  - hub: hub_product_model
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ProductModelID
+      surrogate_column: ProductModelID
+      through_schema: Production
+      through_table: ProductModel
+    role: null
+    source_key_column: null
+  - hub: hub_product_description
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_culture
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: Model described by a product description in a specific culture.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_model_product_description_culture
+  payload: []
+  requirement_ids:
+  - REQ-003-2
+  - REQ-004-2
+  - REQ-005-2
+  - REQ-006-2
+  - REQ-046-3
+  unit_of_work: ProductModel + ProductDescription + Culture
+- connected_hubs:
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  - hub: hub_product_photo
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: Many-to-many association of products and photographs.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_product_photo
+  payload: []
+  requirement_ids:
+  - REQ-009-2
+  - REQ-010-2
+  - REQ-011-2
+  - REQ-012-2
+  - REQ-013-2
+  - REQ-046-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product_model
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ProductModelID
+      surrogate_column: ProductModelID
+      through_schema: Production
+      through_table: ProductModel
+    role: null
+    source_key_column: null
+  - hub: hub_illustration
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: Illustrations supporting product models.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_model_illustration
+  payload: []
+  requirement_ids:
+  - REQ-015-2
+  - REQ-016-2
+  - REQ-046-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  - hub: hub_document
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: Many-to-many association of products and documents.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_document
+  payload: []
+  requirement_ids:
+  - REQ-036-2
+  - REQ-037-2
+  - REQ-046-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_document
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_business_entity
+    key_translation: null
+    role: null
+    source_key_column: Owner
+  description: Document owner (employee) reference, joining to the HR area via the
+    existing business entity hub.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_document_business_entity
+  payload: []
+  requirement_ids:
+  - REQ-021-2
+  - REQ-022-2
+  - REQ-023-2
+  - REQ-047-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductAssemblyID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ComponentID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: component
+    source_key_column: null
+  - hub: hub_unit_measure
+    key_translation: null
+    role: null
+    source_key_column: null
+  description: 'Bill of materials: component product used in an assembly product,
+    with the unit of the component quantity.'
+  driving_key:
+  - hub_product
+  - hub_product:component
+  event_timestamp: null
+  link_type: standard
+  name: link_product_assembly_component
+  payload: []
+  requirement_ids:
+  - REQ-038-2
+  - REQ-039-2
+  - REQ-041-2
+  - REQ-043
+  - REQ-046
+  - REQ-047
+  unit_of_work: Assembly product + component product + unit measure (BillOfMaterials
+    row)
+- connected_hubs:
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  - hub: hub_location
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: LocationID
+      surrogate_column: LocationID
+      through_schema: Production
+      through_table: Location
+    role: null
+    source_key_column: null
+  description: Inventory position of a product at a location.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_location
+  payload: []
+  requirement_ids:
+  - REQ-008-3
+  - REQ-011-3
+  - REQ-012-3
+  - REQ-013-3
+  - REQ-014-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_work_order
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  description: Product being made by a work order.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_work_order_product
+  payload: []
+  requirement_ids:
+  - REQ-020-3
+  - REQ-024-3
+  - REQ-034-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_work_order
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_scrap_reason
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: ScrapReasonID
+      surrogate_column: ScrapReasonID
+      through_schema: Production
+      through_table: ScrapReason
+    role: null
+    source_key_column: null
+  description: Scrap reason recorded on a work order (optional).
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_work_order_scrap_reason
+  payload: []
+  requirement_ids:
+  - REQ-025-3
+  - REQ-027-3
+  - REQ-028-3
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_work_order
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: productid
+      surrogate_column: productid
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  - hub: hub_location
+    key_translation:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: LocationID
+      surrogate_column: LocationID
+      through_schema: Production
+      through_table: Location
+    role: null
+    source_key_column: null
+  description: Work order routing operations performed at a location for the product
+    being manufactured.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_work_order_product_location
+  payload: []
+  requirement_ids:
+  - REQ-035-3
+  - REQ-037-3
+  - REQ-038-3
+  - REQ-050-2
+  - REQ-051-2
+  unit_of_work: 'WorkOrderRouting: WorkOrderID, ProductID, LocationID (operation sequence
+    as child key in satellite)'
+- connected_hubs:
+  - hub: hub_inventory_transaction
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  description: Product involved in an inventory transaction.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_inventory_transaction_product
+  payload: []
+  requirement_ids:
+  - REQ-003-4
+  - REQ-014-4
+  - REQ-017-4
+  unit_of_work: null
+- connected_hubs:
+  - hub: hub_product_review
+    key_translation: null
+    role: null
+    source_key_column: null
+  - hub: hub_product
+    key_translation:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    role: null
+    source_key_column: null
+  description: Product a review relates to.
+  driving_key: []
+  event_timestamp: null
+  link_type: standard
+  name: link_product_review_product
+  payload: []
+  requirement_ids:
+  - REQ-025-4
+  - REQ-031-4
+  - REQ-033-4
+  unit_of_work: null
+satellites:
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Business entity register currency (last-changed timestamp); rowguid
+    excluded as technical metadata.
+  key_translation: null
+  name: sat_business_entity_details
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-006
+  - REQ-007
+  sat_type: standard
+  source_table: BusinessEntity
+  split_rationale: null
+- attributes:
+  - Title
+  - FirstName
+  - MiddleName
+  - LastName
+  - Suffix
+  - NameStyle
+  - ModifiedDate
+  child_dependent_key: []
+  description: Person name and presentation style with history.
+  key_translation: null
+  name: sat_business_entity_person_name
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-008
+  - REQ-014
+  - REQ-015
+  - REQ-016
+  - REQ-017
+  - REQ-018
+  - REQ-019
+  - REQ-029
+  - REQ-053
+  sat_type: standard
+  source_table: Person
+  split_rationale: Ordinary PII name attributes; carries the Person last-modified
+    timestamp once.
+- attributes:
+  - PersonType
+  child_dependent_key: []
+  description: Primary person type classification.
+  key_translation: null
+  name: sat_business_entity_person_type
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-009
+  - REQ-010
+  - REQ-011
+  - REQ-012
+  - REQ-013
+  sat_type: standard
+  source_table: Person
+  split_rationale: Classification attribute, non-sensitive, used widely in aggregates.
+- attributes:
+  - EmailPromotion
+  child_dependent_key: []
+  description: Email promotion (marketing consent) preference with full audit history.
+  key_translation: null
+  name: sat_business_entity_consent
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-020
+  - REQ-021
+  - REQ-022
+  - REQ-023
+  - REQ-024
+  - REQ-066
+  - REQ-067
+  sat_type: standard
+  source_table: Person
+  split_rationale: Compliance-sensitive consent tracked separately for audit trail.
+- attributes:
+  - AdditionalContactInfo
+  - Demographics
+  child_dependent_key: []
+  description: Sensitive XML additional contact info and demographics, access-restricted.
+  key_translation: null
+  name: sat_business_entity_person_sensitive
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-025
+  - REQ-026
+  - REQ-027
+  - REQ-028
+  - REQ-062
+  sat_type: standard
+  source_table: Person
+  split_rationale: Sensitive data classification and XML data type, restricted separately.
+- attributes:
+  - EmailAddress
+  - ModifiedDate
+  child_dependent_key:
+  - EmailAddressID
+  description: All email addresses of a person, numbered within the person, with history.
+  key_translation: null
+  name: sat_business_entity_email
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-030
+  - REQ-031
+  - REQ-032
+  - REQ-033
+  - REQ-034
+  - REQ-035
+  - REQ-036
+  sat_type: multi_active
+  source_table: EmailAddress
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Existence and last-change of a sign-in credential only; hash and salt
+    deliberately excluded.
+  key_translation: null
+  name: sat_business_entity_credential
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-044
+  - REQ-045
+  - REQ-046
+  - REQ-047
+  - REQ-049
+  - REQ-065
+  sat_type: standard
+  source_table: Password
+  split_rationale: Separate source; credential values excluded from the warehouse.
+- attributes:
+  - ModifiedDate
+  child_dependent_key:
+  - PhoneNumber
+  description: Telephone numbers of a person per phone type, with history.
+  key_translation: null
+  name: sat_business_entity_phone
+  parent: link_business_entity_phone_number_type
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-037
+  - REQ-038
+  - REQ-040
+  - REQ-042
+  - REQ-053
+  sat_type: multi_active
+  source_table: PersonPhone
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Last-changed timestamp of the party-address relationship.
+  key_translation: null
+  name: sat_business_entity_address_details
+  parent: link_business_entity_address
+  participation_aliases: {}
+  participation_translations:
+    hub_address_type:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: AddressTypeID
+      surrogate_column: AddressTypeID
+      through_schema: Person
+      through_table: AddressType
+  requirement_ids:
+  - REQ-018-2
+  - REQ-019-2
+  sat_type: standard
+  source_table: BusinessEntityAddress
+  split_rationale: null
+- attributes:
+  - AddressLine1
+  - AddressLine2
+  - City
+  - PostalCode
+  - ModifiedDate
+  child_dependent_key: []
+  description: Street, city and postal details with history.
+  key_translation: null
+  name: sat_address_details
+  parent: hub_address
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-002-2
+  - REQ-005-2
+  - REQ-006-2
+  - REQ-008-2
+  - REQ-053
+  sat_type: standard
+  source_table: Address
+  split_rationale: Textual address details.
+- attributes:
+  - SpatialLocation
+  child_dependent_key: []
+  description: Geographic location of the address.
+  key_translation: null
+  name: sat_address_location
+  parent: hub_address
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-004-2
+  - REQ-058
+  - REQ-062
+  sat_type: standard
+  source_table: Address
+  split_rationale: Spatial data type and sensitive coordinates.
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Address type reference metadata.
+  key_translation: null
+  name: sat_address_type_details
+  parent: hub_address_type
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-015-2
+  sat_type: standard
+  source_table: AddressType
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Contact type reference metadata.
+  key_translation: null
+  name: sat_contact_type_details
+  parent: hub_contact_type
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-038-2
+  sat_type: standard
+  source_table: ContactType
+  split_rationale: null
+- attributes:
+  - Name
+  - ModifiedDate
+  child_dependent_key: []
+  description: Phone number type name with rename history.
+  key_translation: null
+  name: sat_phone_number_type_details
+  parent: hub_phone_number_type
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-039
+  - REQ-043
+  sat_type: standard
+  source_table: PhoneNumberType
+  split_rationale: null
+- attributes:
+  - Name
+  - ModifiedDate
+  child_dependent_key: []
+  description: Country or region name with visible renames.
+  key_translation: null
+  name: sat_country_region_details
+  parent: hub_country_region
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-021-2
+  - REQ-032-2
+  - REQ-033-2
+  - REQ-034-2
+  sat_type: standard
+  source_table: CountryRegion
+  split_rationale: null
+- attributes:
+  - StateProvinceCode
+  - IsOnlyStateProvinceFlag
+  - ModifiedDate
+  child_dependent_key: []
+  description: State or province code and no-genuine-code flag.
+  key_translation: null
+  name: sat_state_province_details
+  parent: hub_state_province
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-022-2
+  - REQ-025-2
+  - REQ-026-2
+  - REQ-032-2
+  - REQ-059
+  sat_type: standard
+  source_table: StateProvince
+  split_rationale: Descriptive reference attributes.
+- attributes:
+  - TerritoryID
+  child_dependent_key: []
+  description: Sales territory assignment of a state or province, historised; territory
+    descriptions come from the sales area.
+  key_translation: null
+  name: sat_state_province_territory
+  parent: hub_state_province
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-027-2
+  - REQ-028-2
+  - REQ-029-2
+  - REQ-030-2
+  - REQ-031-2
+  - REQ-053
+  sat_type: standard
+  source_table: StateProvince
+  split_rationale: Territory assignment changes independently and must be tracked
+    over time.
+- attributes:
+  - JobTitle
+  - HireDate
+  - SalariedFlag
+  - CurrentFlag
+  - LoginID
+  - ModifiedDate
+  child_dependent_key: []
+  description: 'Employee employment details: job title, hire date, salaried/hourly
+    classification, active status, network login, last-updated timestamp.'
+  key_translation: null
+  name: sat_business_entity_employee_details
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-005
+  - REQ-006
+  - REQ-007
+  - REQ-008
+  - REQ-009
+  - REQ-010
+  - REQ-011
+  - REQ-012
+  - REQ-074
+  - REQ-077
+  - REQ-078
+  sat_type: standard
+  source_table: Employee
+  split_rationale: Non-sensitive employment attributes from Employee; holds the source's
+    ModifiedDate once.
+- attributes:
+  - NationalIDNumber
+  - BirthDate
+  - Gender
+  - MaritalStatus
+  child_dependent_key: []
+  description: 'Restricted personal data of employees: national ID, date of birth,
+    gender, marital status.'
+  key_translation: null
+  name: sat_business_entity_employee_sensitive
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-002
+  - REQ-013
+  - REQ-014
+  - REQ-015
+  - REQ-016
+  - REQ-017
+  - REQ-063
+  sat_type: standard
+  source_table: Employee
+  split_rationale: Split by data classification (PII) for access restriction.
+- attributes:
+  - VacationHours
+  - SickLeaveHours
+  child_dependent_key: []
+  description: Leave balance readings (vacation and sick leave hours) captured over
+    time.
+  key_translation: null
+  name: sat_business_entity_employee_leave
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-018
+  - REQ-019
+  - REQ-020
+  - REQ-021
+  - REQ-022
+  - REQ-086
+  sat_type: standard
+  source_table: Employee
+  split_rationale: Leave balances change at a much higher rate than other employee
+    attributes.
+- attributes:
+  - OrganizationNode
+  - OrganizationLevel
+  child_dependent_key: []
+  description: Employee position and level in the corporate hierarchy, historised
+    by observing changes.
+  key_translation: null
+  name: sat_business_entity_employee_hierarchy
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-023
+  - REQ-024
+  - REQ-025
+  - REQ-026
+  - REQ-027
+  - REQ-028
+  sat_type: standard
+  source_table: Employee
+  split_rationale: Hierarchy position changes independently of other employee attributes.
+- attributes:
+  - Rate
+  - PayFrequency
+  - ModifiedDate
+  child_dependent_key:
+  - RateChangeDate
+  description: Employee pay rate history by effective rate change date.
+  key_translation: null
+  name: sat_business_entity_employee_pay
+  parent: hub_business_entity
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-053
+  - REQ-054
+  - REQ-055
+  - REQ-056
+  - REQ-057
+  - REQ-058
+  - REQ-059
+  - REQ-060
+  - REQ-062
+  - REQ-076
+  sat_type: multi_active
+  source_table: EmployeePayHistory
+  split_rationale: Separate source relation at finer grain (one row per rate change);
+    EmployeePayHistory is declared as a feed of hub_business_entity.
+- attributes:
+  - DepartmentID
+  - GroupName
+  - ModifiedDate
+  child_dependent_key: []
+  description: Department descriptive data including group membership and last change
+    date.
+  key_translation: null
+  name: sat_department_details
+  parent: hub_department
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-031
+  - REQ-032
+  - REQ-033
+  - REQ-034
+  sat_type: standard
+  source_table: Department
+  split_rationale: null
+- attributes:
+  - ShiftID
+  - StartTime
+  - EndTime
+  - ModifiedDate
+  child_dependent_key: []
+  description: 'Shift definition: start and end times, historised as definitions are
+    adjusted.'
+  key_translation: null
+  name: sat_shift_details
+  parent: hub_shift
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-037
+  - REQ-038
+  - REQ-039
+  sat_type: standard
+  source_table: Shift
+  split_rationale: null
+- attributes:
+  - StartDate
+  - EndDate
+  child_dependent_key: []
+  description: Active period of each department/shift assignment; open end date marks
+    the current assignment.
+  key_translation: null
+  name: sat_business_entity_department_shift_effectivity
+  parent: link_business_entity_department_shift
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-041
+  - REQ-042
+  - REQ-043
+  - REQ-044
+  - REQ-048
+  - REQ-049
+  - REQ-050
+  - REQ-052
+  sat_type: effectivity
+  source_table: EmployeeDepartmentHistory
+  split_rationale: null
+- attributes:
+  - Resume
+  - ModifiedDate
+  child_dependent_key: []
+  description: "Candidate r\xE9sum\xE9 document and last-updated timestamp."
+  key_translation: null
+  name: sat_job_candidate_details
+  parent: hub_job_candidate
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-066
+  - REQ-067
+  - REQ-072
+  - REQ-074
+  sat_type: standard
+  source_table: JobCandidate
+  split_rationale: null
+- attributes:
+  - Name
+  - MakeFlag
+  - FinishedGoodsFlag
+  - Color
+  - Size
+  - Weight
+  - DaysToManufacture
+  - ProductLine
+  - Class
+  - Style
+  - ModifiedDate
+  child_dependent_key: []
+  description: Descriptive and classification attributes of a product.
+  key_translation: null
+  name: sat_product_details
+  parent: hub_product
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-002
+  - REQ-004
+  - REQ-006
+  - REQ-007
+  - REQ-008
+  - REQ-009
+  - REQ-011
+  - REQ-013
+  - REQ-014
+  - REQ-016
+  - REQ-018
+  - REQ-039-4
+  sat_type: standard
+  source_table: null
+  split_rationale: Slow-changing descriptive attributes; holds the record's ModifiedDate.
+- attributes:
+  - StandardCost
+  - ListPrice
+  child_dependent_key: []
+  description: Current standard cost and list price on the product record.
+  key_translation: null
+  name: sat_product_pricing
+  parent: hub_product
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-019
+  - REQ-020
+  - REQ-021
+  - REQ-057
+  - REQ-065
+  sat_type: standard
+  source_table: null
+  split_rationale: Financial values change at a different rate from descriptions.
+- attributes:
+  - SafetyStockLevel
+  - ReorderPoint
+  child_dependent_key: []
+  description: Inventory planning parameters.
+  key_translation: null
+  name: sat_product_inventory_policy
+  parent: hub_product
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-022
+  - REQ-023
+  - REQ-024
+  sat_type: standard
+  source_table: null
+  split_rationale: Planning parameters maintained separately.
+- attributes:
+  - SellStartDate
+  - SellEndDate
+  - DiscontinuedDate
+  child_dependent_key: []
+  description: Sale availability and discontinuation dates.
+  key_translation: null
+  name: sat_product_lifecycle
+  parent: hub_product
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-025
+  - REQ-026
+  - REQ-027
+  - REQ-028
+  - REQ-029
+  sat_type: standard
+  source_table: null
+  split_rationale: Lifecycle events change independently.
+- attributes:
+  - EndDate
+  - StandardCost
+  - ModifiedDate
+  child_dependent_key:
+  - StartDate
+  description: Standard cost periods for a product.
+  key_translation:
+    natural_key_column: PRODUCTNUMBER
+    natural_key_columns: []
+    referencing_column: ProductID
+    surrogate_column: ProductID
+    through_schema: Production
+    through_table: Product
+  name: sat_product_cost_history
+  parent: hub_product
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-052-2
+  - REQ-053-2
+  - REQ-054-2
+  - REQ-055
+  - REQ-056
+  - REQ-059
+  - REQ-066
+  - REQ-067
+  sat_type: multi_active
+  source_table: ProductCostHistory
+  split_rationale: null
+- attributes:
+  - EndDate
+  - ListPrice
+  - ModifiedDate
+  child_dependent_key:
+  - StartDate
+  description: List price periods for a product.
+  key_translation:
+    natural_key_column: PRODUCTNUMBER
+    natural_key_columns: []
+    referencing_column: ProductID
+    surrogate_column: ProductID
+    through_schema: Production
+    through_table: Product
+  name: sat_product_list_price_history
+  parent: hub_product
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-060
+  - REQ-061
+  - REQ-062
+  - REQ-063
+  - REQ-064
+  - REQ-066
+  - REQ-067
+  sat_type: multi_active
+  source_table: ProductListPriceHistory
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Product category record metadata.
+  key_translation: null
+  name: sat_product_category_details
+  parent: hub_product_category
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-031
+  - REQ-039-4
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Product subcategory record metadata.
+  key_translation: null
+  name: sat_product_subcategory_details
+  parent: hub_product_subcategory
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-032
+  - REQ-039-4
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Product model record metadata.
+  key_translation: null
+  name: sat_product_model_details
+  parent: hub_product_model
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-037
+  - REQ-039-4
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - CatalogDescription
+  - Instructions
+  child_dependent_key: []
+  description: Structured catalogue description and manufacturing instructions.
+  key_translation: null
+  name: sat_product_model_content
+  parent: hub_product_model
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-040
+  - REQ-041
+  - REQ-042
+  - REQ-049-3
+  sat_type: standard
+  source_table: null
+  split_rationale: Structured document content (different data type, scope to be confirmed).
+- attributes:
+  - Name
+  - ModifiedDate
+  child_dependent_key: []
+  description: Culture descriptive name.
+  key_translation: null
+  name: sat_culture_details
+  parent: hub_culture
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-002-2
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - Description
+  - ModifiedDate
+  child_dependent_key: []
+  description: Free-text marketing description.
+  key_translation: null
+  name: sat_product_description_details
+  parent: hub_product_description
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-001-2
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ThumbnailPhotoFileName
+  - LargePhotoFileName
+  - ModifiedDate
+  child_dependent_key: []
+  description: File names of thumbnail and large photo versions.
+  key_translation: null
+  name: sat_product_photo_files
+  parent: hub_product_photo
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-008-2
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ThumbNailPhoto
+  - LargePhoto
+  child_dependent_key: []
+  description: Binary thumbnail and large images.
+  key_translation: null
+  name: sat_product_photo_images
+  parent: hub_product_photo
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-008-2
+  - REQ-049-3
+  sat_type: standard
+  source_table: null
+  split_rationale: Binary content split from metadata by data type; inclusion to be
+    agreed.
+- attributes:
+  - Diagram
+  - ModifiedDate
+  child_dependent_key: []
+  description: Illustration diagram content.
+  key_translation: null
+  name: sat_illustration_details
+  parent: hub_illustration
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-014-2
+  - REQ-049-3
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - DocumentLevel
+  - Title
+  - FolderFlag
+  - FileName
+  - FileExtension
+  - Revision
+  - ChangeNumber
+  - Status
+  - DocumentSummary
+  - ModifiedDate
+  child_dependent_key: []
+  description: 'Document metadata: title, folder flag, hierarchy level, revision,
+    change number, status, file type and summary.'
+  key_translation: null
+  name: sat_document_details
+  parent: hub_document
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-018-2
+  - REQ-019-2
+  - REQ-020-2
+  - REQ-024-2
+  - REQ-025-2
+  - REQ-026-2
+  - REQ-027-2
+  - REQ-028-2
+  - REQ-029-2
+  - REQ-030-2
+  - REQ-031-2
+  - REQ-032-2
+  - REQ-033-2
+  - REQ-034-2
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - Document
+  child_dependent_key: []
+  description: Full binary document content.
+  key_translation: null
+  name: sat_document_content
+  parent: hub_document
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-035-2
+  - REQ-049-3
+  sat_type: standard
+  source_table: null
+  split_rationale: Binary content split by data type; inclusion to be confirmed.
+- attributes:
+  - Name
+  - ModifiedDate
+  child_dependent_key: []
+  description: Unit of measure name.
+  key_translation: null
+  name: sat_unit_measure_details
+  parent: hub_unit_measure
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-050
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - CostRate
+  - Availability
+  - ModifiedDate
+  child_dependent_key: []
+  description: Location hourly cost rate and capacity hours.
+  key_translation: null
+  name: sat_location_details
+  parent: hub_location
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-002-3
+  - REQ-003-3
+  - REQ-004-3
+  - REQ-005-3
+  - REQ-044-2
+  - REQ-047-2
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ModifiedDate
+  child_dependent_key: []
+  description: Scrap reason record metadata.
+  key_translation: null
+  name: sat_scrap_reason_details
+  parent: hub_scrap_reason
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-026-3
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - OrderQty
+  - StockedQty
+  - ScrappedQty
+  - StartDate
+  - EndDate
+  - DueDate
+  - ModifiedDate
+  child_dependent_key: []
+  description: Work order quantities and dates.
+  key_translation: null
+  name: sat_work_order_details
+  parent: hub_work_order
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-021-3
+  - REQ-022-3
+  - REQ-023-3
+  - REQ-024-3
+  - REQ-029-3
+  - REQ-030-3
+  - REQ-031-3
+  - REQ-032-3
+  - REQ-033-3
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ScheduledStartDate
+  - ScheduledEndDate
+  - ActualStartDate
+  - ActualEndDate
+  - ActualResourceHrs
+  - PlannedCost
+  - ActualCost
+  - ModifiedDate
+  child_dependent_key:
+  - OperationSequence
+  description: Operation schedule, actuals, hours and costs per operation sequence.
+  key_translation: null
+  name: sat_work_order_product_location_operation
+  parent: link_work_order_product_location
+  participation_aliases: {}
+  participation_translations:
+    hub_location:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: LocationID
+      surrogate_column: LocationID
+      through_schema: Production
+      through_table: Location
+    hub_product:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: productid
+      surrogate_column: productid
+      through_schema: Production
+      through_table: Product
+  requirement_ids:
+  - REQ-036-3
+  - REQ-039-3
+  - REQ-040-3
+  - REQ-041-3
+  - REQ-042-3
+  - REQ-043-2
+  - REQ-045-2
+  - REQ-046-2
+  - REQ-048-2
+  sat_type: multi_active
+  source_table: WorkOrderRouting
+  split_rationale: null
+- attributes:
+  - Shelf
+  - Bin
+  - Quantity
+  - ModifiedDate
+  child_dependent_key: []
+  description: Quantity on hand by shelf and bin; history captured over time by the
+    vault.
+  key_translation: null
+  name: sat_product_location_inventory
+  parent: link_product_location
+  participation_aliases: {}
+  participation_translations:
+    hub_location:
+      natural_key_column: NAME
+      natural_key_columns: []
+      referencing_column: LocationID
+      surrogate_column: LocationID
+      through_schema: Production
+      through_table: Location
+    hub_product:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+  requirement_ids:
+  - REQ-009-3
+  - REQ-010-3
+  - REQ-012-3
+  - REQ-015-3
+  - REQ-016-3
+  - REQ-017-3
+  sat_type: standard
+  source_table: ProductInventory
+  split_rationale: null
+- attributes:
+  - PerAssemblyQty
+  - BOMLevel
+  - ModifiedDate
+  child_dependent_key:
+  - StartDate
+  description: Component quantity per assembly and BOM level, per usage period start
+    date.
+  key_translation: null
+  name: sat_product_assembly_component_details
+  parent: link_product_assembly_component
+  participation_aliases: {}
+  participation_translations:
+    hub_product:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductAssemblyID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+    hub_product:component:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ComponentID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+  requirement_ids:
+  - REQ-040-2
+  - REQ-042-2
+  - REQ-048
+  - REQ-049
+  sat_type: multi_active
+  source_table: BillOfMaterials
+  split_rationale: BillOfMaterials is unique per assembly, component and StartDate;
+    StartDate distinguishes concurrent rows.
+- attributes:
+  - StartDate
+  - EndDate
+  child_dependent_key: []
+  description: Active period of a component-in-assembly relationship.
+  key_translation: null
+  name: sat_product_assembly_component_effectivity
+  parent: link_product_assembly_component
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-043
+  - REQ-044
+  - REQ-045
+  - REQ-046
+  - REQ-042-4
+  - REQ-043-3
+  sat_type: effectivity
+  source_table: BillOfMaterials
+  split_rationale: null
+- attributes:
+  - Primary
+  - ModifiedDate
+  child_dependent_key: []
+  description: Principal image flag for a product photo association.
+  key_translation: null
+  name: sat_product_product_photo_details
+  parent: link_product_product_photo
+  participation_aliases: {}
+  participation_translations:
+    hub_product:
+      natural_key_column: PRODUCTNUMBER
+      natural_key_columns: []
+      referencing_column: ProductID
+      surrogate_column: ProductID
+      through_schema: Production
+      through_table: Product
+  requirement_ids:
+  - REQ-010-2
+  - REQ-011-2
+  - REQ-013-2
+  sat_type: standard
+  source_table: ProductProductPhoto
+  split_rationale: null
+- attributes:
+  - ReferenceOrderID
+  - ReferenceOrderLineID
+  - TransactionDate
+  - TransactionType
+  - Quantity
+  - ActualCost
+  - ModifiedDate
+  child_dependent_key: []
+  description: Live inventory transaction details.
+  key_translation: null
+  name: sat_inventory_transaction_details
+  parent: hub_inventory_transaction
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-004-4
+  - REQ-005-4
+  - REQ-006-4
+  - REQ-007-4
+  - REQ-008-4
+  - REQ-009-4
+  - REQ-010-4
+  - REQ-011-4
+  - REQ-012-4
+  - REQ-013-4
+  - REQ-048-3
+  sat_type: standard
+  source_table: TransactionHistory
+  split_rationale: 'Split by source system: live store.'
+- attributes:
+  - ReferenceOrderID
+  - ReferenceOrderLineID
+  - TransactionDate
+  - TransactionType
+  - Quantity
+  - ActualCost
+  - ModifiedDate
+  child_dependent_key: []
+  description: Archived inventory transaction details.
+  key_translation: null
+  name: sat_inventory_transaction_archive
+  parent: hub_inventory_transaction
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-018-4
+  - REQ-019-4
+  - REQ-020-4
+  - REQ-022-4
+  sat_type: standard
+  source_table: TransactionHistoryArchive
+  split_rationale: 'Split by source system: archive store.'
+- attributes:
+  - ReviewDate
+  - Rating
+  - Comments
+  - ModifiedDate
+  child_dependent_key: []
+  description: Review date, rating and comments.
+  key_translation: null
+  name: sat_product_review_details
+  parent: hub_product_review
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-028-4
+  - REQ-029-4
+  - REQ-030-4
+  - REQ-031-4
+  - REQ-032-4
+  sat_type: standard
+  source_table: null
+  split_rationale: null
+- attributes:
+  - ReviewerName
+  - EmailAddress
+  child_dependent_key: []
+  description: Reviewer identity (personal data).
+  key_translation: null
+  name: sat_product_review_reviewer_pii
+  parent: hub_product_review
+  participation_aliases: {}
+  participation_translations: {}
+  requirement_ids:
+  - REQ-026-4
+  - REQ-027-4
+  - REQ-035-4
+  - REQ-036-4
+  - REQ-037-4
+  sat_type: standard
+  source_table: null
+  split_rationale: PII split for data protection.

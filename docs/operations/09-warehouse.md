@@ -39,6 +39,17 @@ If a re-run changes row counts, something is wrong (usually staging binding or k
 hashing), regardless of how green the first build was. PASS counts vary with the
 model; the demos' READMEs record their expected values as dated reference points.
 
+**Read the warnings: a link's keys against its hubs (C91, since 2026-11-29).** A project with links carries
+`models/raw_vault/link_keys.yml`: one dbt `relationships` test per link participation — every hub key a link
+carries must be a row of its hub (a role's column against the hub's key; a missing participant passes, it sits on
+the hub's zero key). Severity `warn`: `dbt build` goes on and reports `WARN <rows>`. A warning there means the link
+joins nothing for those rows — a stage bound to a column of another meaning (a sign-off alias onto an id where the
+hub is keyed on a number: 67 131 of 67 131 rows, measured), or a source row that arrived before its hub's (a hub is
+loaded from its own tables). Nothing else looks at the result: both defects found by this test on 2026-11-29 had
+built green. Measured on the AdventureWorks chain's fifth project: 118 tests for 49 links, 1.4 s on PostgreSQL
+beside a build of about two minutes; every one passes on the corrected project (PASS=817, WARN=0). Not measured: a
+source with real orphans, a large warehouse (each test scans its link on every build), Databricks.
+
 ## 9.3 Source binding forms
 
 How a staging model references its raw relation tells you how much the run knew about
@@ -101,7 +112,7 @@ projected key are both of null-safe types the participation is zero-keyed like a
 WP86). The translation is therefore visible SQL and a failing test, never a hidden mapping. When the referencing relation carries a column of the natural key's name that
 means something else (`SalesOrderHeader.AccountNumber`, a financial account), the key is projected
 as `<KEY>_VIA_<RELATION>` (`ACCOUNTNUMBER_VIA_CUSTOMER`) and the relation's own column stays payload
-(WP89, 2026-10-23); when two translations of one stage project the same key name — two hubs keyed on their `Name` in one link — the second and every later one is projected apart the same way (`NAME`, `NAME_VIA_SHIFT`; WP100, 2026-10-30). A view joining several relations whose full `_via_…_and_…` name would exceed the platform's identifier limit (PostgreSQL 63, Databricks 255 — `rules/platforms.py`) is named `stg_<link>_via_<n>_<digest>` instead, the joined relations still listed in its header; any other staging name over the limit is flagged (WP102, 2026-10-31). `metadata/automatedv.yml` records it under the link's staging entry as
+(WP89, 2026-10-23); when two translations of one stage project the same key name — two hubs keyed on their `Name` in one link — the second and every later one is projected apart the same way (`NAME`, `NAME_VIA_SHIFT`; WP100, 2026-10-30). **Since 2026-11-29 (C93)** a translated key is also projected apart from the key column the same link hashes from the relation itself — `ProductSubcategory.Name` beside `ProductCategory.Name`: before, both hash keys of that link were taken over the translated column, and the link held 4 rows for 37 subcategories, each with its category's key in both places, in every AdventureWorks chain since the hubs are keyed on natural keys (2026-11-15) and with every build green. A view joining several relations whose full `_via_…_and_…` name would exceed the platform's identifier limit (PostgreSQL 63, Databricks 255 — `rules/platforms.py`) is named `stg_<link>_via_<n>_<digest>` instead, the joined relations still listed in its header; any other staging name over the limit is flagged (WP102, 2026-10-31). `metadata/automatedv.yml` records it under the link's staging entry as
 `key_translation`, one entry per join. Where even that short form would not fit — the stage's own name leaves fewer than 13 characters — the view keeps as much of the stage's name as fits and the digest covers the whole name (`stg_business_entity_sales_territory_assignment_det_via_1_d45f39`, 63 characters); the stage's own name is never cut (WP129, 2026-11-15). Since WP39 the join may go one table further than the relation the foreign key names — when that relation has no hub and its key is itself a declared foreign key — and the view is still one LEFT JOIN, to the end table. **Built on PostgreSQL since 2026-09-13** (`demo/fk_links_postgres`); that first build fixed the view's `schema.yml` (not valid YAML before) and the case of two translations in one link (one view, one LEFT JOIN each, `_via_<a>_and_<b>`).
 
 **Relationship-table link** (WP37): a link ratified for a whole table (`Table.*`, 7.5) is
@@ -169,6 +180,18 @@ into, and which of its columns is named like that hub's primary key. Two ways to
 declare the foreign key in the source schema, or run `vault-agent infer-keys` (6.1) and accept
 the inferred key at the resolution checkpoint (7) — the link then binds and is translated like
 any other. Told only when exactly one relation is pointed at; a tie tells nothing.
+
+**The same gap behind a refused binding** (C86, 2026-11-28). A link that carries its table's name
+(`link_work_order_routing`) arrives by another road: the name rule binds its stage to
+`WorkOrderRouting`, and the binding is refused because the table carries no `PRODUCTNUMBER`
+(`binding_rejected`, a decision). The refusal says what the stage lacks; the `link_key_missing`
+disclosure now stands beside it and says what supplies it — the same two ways, and with either the
+binding stands and the stage reads the table through `Product`. It is told where that is true: the
+stage was refused once, for the relation the link resolves to; that relation carries a column
+named like the primary key of every hub it declares no key into; and every column the refusal
+names is the key of such a hub. It is told in the step that builds the link — a later increment
+repeats the refusal for the carried stage without it, since neither way is open there for a table
+of an earlier step.
 
 **Link bound by evidence** (WP90, 2026-10-23): when two or more relations offer a link's
 participations, the catalogue may still single one out — first the relation that declares
@@ -390,7 +413,13 @@ or the same fields on the workbench's run start. The project then gains `models/
   instance **valid at the date**: by the link's effectivity satellite where the model has one (its
   latest row at the date, start <= date < end) and by the link's load date otherwise; the model's
   header says which. Inner joins: a key with no valid path on a date has no row (a PIT keeps every
-  key, a bridge every path). Two ways to a path: **named at start** (`--bridge`, repeatable; the
+  key, a bridge every path). **A missing participant ends a path (C92):** a link row whose participant is
+  missing carries the hub's zero key (WP83, WP86; 9.3) so that the row survives — one key for every missing instance — and a
+  join from one link to the next through that hub would pair every such row of the one link with every such row
+  of the other. The join therefore leaves out the keys of the hub's zero-key stage
+  (`… not in (select z.<HUB>_HK from {{ ref('stg_<hub>_zero_keys') }} z)`); the model's header and the
+  `bridge_generated` line name the hub. Only a hub the path walks *through*: the first hub's own rows and the
+  last participation are as they were, and so is a hub no zero-keyed participation reaches. Two ways to a path: **named at start** (`--bridge`, repeatable; the
   workbench's `bridges`), or **proposed and ratified** — the run proposes one path per pair of links
   that cite the same requirement and share a hub (deterministic from the model's own citations, no
   prompt), each a `bridge_proposed` **decision** at sign-off: `resume --bridge "<path>"` builds it,
@@ -404,7 +433,13 @@ or the same fields on the workbench's run start. The project then gains `models/
   the pair and every path of it is declined. On the stored chain of 2026-11-15 that is 22 decisions where one
   per path was 174. A declined path is written to `metadata/bridge_decisions.yml` (`declined:`,
   only when there is one); an extension (`--existing`, the workbench's base run) reads it and does not propose
-  those paths again — name one with `--bridge` to build it after all, and it leaves the list. The bridges are rendered at sign-off from the
+  those paths again — name one with `--bridge` to build it after all, and it leaves the list. **A path that
+  changes role inside a hub says so (C92):** where it enters a hub by one participation's role and leaves by
+  another's — `enters hub_business_entity as person, leaves as sales_person` — the `bridge_proposed` item, the
+  prompt, the pause's list and the workbench's card carry that note beside the path. A row of such a bridge needs
+  one key of the hub in both roles; whether the source has any, the generator does not know — on AdventureWorks
+  68 of the 93 paths proposed at the fifth step carry the note, most of them through the hub every person, store
+  and vendor shares. The bridges are rendered at sign-off from the
   raw vault's own metadata, so the written project holds them; `metadata/automatedv.yml` records
   each under `bridge:` (path, spine, steps with their validity source and columns); one
   `bridge_generated` disclosure per bridge.
@@ -413,5 +448,55 @@ Not generated yet: an incremental PIT or bridge, per-hub PIT selection, PITs ove
 a path that crosses a link twice. Verified by a keyless `dbt build` on PostgreSQL: the PIT against
 a hand-built AdventureWorks vault (2026-10-23, WP91), the bridges against the bank
 demo's seeds — every as-of date's pairs equal the effectivity rows' validity and the seed's own
-dates, the second build idempotent (2026-10-31, WP115); Databricks not built.
+dates, the second build idempotent (2026-10-31, WP115); the zero-key rule on the AdventureWorks chain of
+2026-11-29 — over the 18 link pairs proposed through a zero-keyed hub the new join returns exactly the old
+join's rows off the zero key, two pairs lose rows (58 166 877 → 0 and 912 891 → 144 over three as-of dates),
+sixteen lose none, and both bridges build (2026-11-29, C92); Databricks not built.
 
+## 9.8 Delivery tracking (C59, ADR-0022)
+
+Opt-in — `run --track-deliveries`, in the workbench the project setting *track deliveries*. A satellite stores a
+row when the payload changes, so a key its source no longer delivers reads as current for ever; delivery tracking
+adds what the satellite cannot say: **which load delivered which key**.
+
+- **A tracking table per satellite** — `models/raw_vault/xts_<satellite base>.sql`, AutomateDV's `xts` macro
+  (the extended tracking satellite), incremental: the parent's hash key, the satellite's hashdiff, the
+  satellite's name, the load date and the record source — one row per key and load that delivered it. Tracked
+  is every rendered satellite that has a hashdiff: standard and multi-active ones, per source on a multi-source
+  hub (`xts_<satellite base>_<source>`). The macro reads the satellite's name from the stage, so the stage
+  carries one constant column per tracked satellite (`<SATELLITE BASE>_SAT_NAME: '!<satellite>'` under
+  `derived_columns`; in `metadata/automatedv.yml` it is listed with an empty `expression_reads` entry — it reads
+  no column of the relation, and no binding rule sees it).
+- **A last-seen view per hub or link** — `models/business_vault/last_seen_<hub or link>.sql`, a view in our own
+  SQL over that parent's tracking tables: per key and `SATELLITE_NAME` the columns `FIRST_SEEN`, `LAST_SEEN`,
+  `LOADS_SEEN`, `LATEST_LOAD` (the satellite's newest load) and `NOT_DELIVERED_SINCE` — the first load that came
+  without the key, `NULL` while the newest load still carries it. Join it to the hub or link on the hash key.
+- **Recorded** in `metadata/automatedv.yml` under `delivery_tracking:` (`tables`, `views`); the README of the
+  project gets a section; the review lists one `deliveries_tracked` disclosure per run that names the tables and
+  what is not tracked.
+- **An extension keeps it.** A run with `--existing` over a vault generated with tracking tracks too, unless
+  `--no-track-deliveries` is given; turned off, the models leave the project and the tables stay in the
+  warehouse as they are.
+
+**What it can and cannot say.**
+
+| | |
+|---|---|
+| A key missing from a load | is a **deleted** key only where the source delivers in full. The generator is not told which sources do; the view says „not delivered since", never „deleted" |
+| The load date | must be the delivery's stamp, the same for every row of one delivery — loads are counted by distinct load dates. A source stamped row by row yields as many loads as stamps |
+| A delivery built in two parts | can miss a key: the macro's incremental match is on hashdiff, load date and satellite name. A key that arrives in a later build under a load date and a payload the table already holds for another key is not recorded. Build each delivery in one `dbt build` |
+| A hub or link without a standard or multi-active satellite | is not tracked — there is no hashdiff to give the macro; an effectivity satellite carries none either. The disclosure names them |
+| A name the relation already has | a stage whose relation carries a column named like the constant is left as it is; that satellite's table is not generated and a `generation_gap` flag says so |
+| A name over the platform's identifier limit | the table (or the view) is not generated and flagged; nothing is truncated |
+| Growth | one row per key, satellite and load; nothing prunes the tables |
+
+Verified by a keyless `dbt build` on PostgreSQL (2026-11-29): a generated project with a hub, a second
+satellite of that hub on its own table under a 54-character name, a link with a satellite and a hub fed by two
+sources — four full deliveries, a key absent from the second and third: the views showed it as not delivered
+since the second load and as delivered again after the fourth; a repeated build inserted nothing. And the
+AdventureWorks chain's fifth project regenerated with tracking on: 83 tracking tables — 12 of them on a stage
+that reads through a translation view — and 47 views, the whole project PASS=680 of 680, a second build
+inserting nothing, every tracking table holding exactly the keys of its satellite (one delivery, so no key is
+missing anywhere). A paid chain with tracking on from its first step (2026-11-29) built the same way: 89
+tracking tables, eight of them for multi-active satellites, 48 views, the project PASS=699 of 699. Not built:
+Databricks; no volume beyond that copy (the largest table 121 317 rows).

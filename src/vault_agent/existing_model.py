@@ -328,6 +328,24 @@ def load_existing_naming(path: Path) -> NamingProfile:
         raise ValueError(f"{candidate}: not a naming profile ({exc})") from exc
 
 
+def load_existing_delivery_tracking(path: Path) -> bool:
+    """C59 (ADR-0022): whether an existing output was generated with delivery tracking — its
+    ``metadata/automatedv.yml`` carries a ``delivery_tracking`` block. An extension adopts the
+    choice unless the run says otherwise: turned off by omission, the tracking models would
+    drop out of the regenerated project. ``path`` as for the other loaders; a missing or
+    unreadable file is „no"."""
+    base = path.parent if path.is_file() else path
+    meta_dir = base if base.name == "metadata" else base / "metadata"
+    candidate = meta_dir / "automatedv.yml"
+    if not candidate.is_file():
+        return False
+    try:
+        document: Any = yaml.safe_load(candidate.read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return False
+    return isinstance(document, dict) and "delivery_tracking" in document
+
+
 def declined_bridge_paths(state: Any) -> list[str]:
     """WP122: the paths to record as declined — the ones carried in plus this run's declined
     proposals, less any path this run built (an operator may name a declined path after all)."""

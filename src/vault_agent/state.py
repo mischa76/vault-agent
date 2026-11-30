@@ -111,6 +111,10 @@ class FlagKind:
     # unless answered; and a bridge rendered along a named or ratified path — a disclosure.
     BRIDGE_PROPOSED = "bridge_proposed"
     BRIDGE_GENERATED = "bridge_generated"
+    # C59 (ADR-0022): delivery tracking was generated — what is tracked, what is not, and that a
+    # key missing from a load is a deleted key only where the source delivers in full. One per
+    # run, a disclosure.
+    DELIVERIES_TRACKED = "deliveries_tracked"
     # WP117 (ADR-0019): an input document is a draft vault-agent wrote from the catalogue and
     # nobody has reviewed — a decision, so a skipped correction stands above the fold.
     REQUIREMENTS_UNREVIEWED = "requirements_unreviewed"
@@ -1044,6 +1048,9 @@ class BusinessVaultOptions(BaseModel):
     as_of_start: date | None = None
     as_of_end: date | None = None
     as_of_grain: Literal["day", "month"] = "day"
+    # C59 (ADR-0022): a tracking table per satellite and a „last seen" view per hub or link —
+    # which load delivered which key. Independent of the spine: no bounds, and not `enabled`.
+    track_deliveries: bool = False
 
     @property
     def enabled(self) -> bool:

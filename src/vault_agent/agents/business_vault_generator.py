@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any
 
+from vault_agent.agents.staging_generator import zero_key_stage_of
 from vault_agent.rules.dv2_rules import construct_base_name
 from vault_agent.state import (
     BridgeProposal,
@@ -399,6 +400,32 @@ def propose_bridge_paths(
     return list(found.values())
 
 
+def _as_role(role: str | None) -> str:
+    return f"as {role}" if role else "without a role"
+
+
+def bridge_role_note(path: str, model: DVModel) -> str | None:
+    """C92 (b): where a path enters a hub by one participation's role and leaves it by another's
+    — `enters hub_x as person, leaves as sales_person` — or ``None`` for a path that keeps its
+    role in every hub it walks through (and for one the model cannot parse). A row of such a
+    bridge needs one key of the hub in both roles; whether the source has any is for the person
+    deciding to know, so every place that offers the path says it."""
+    try:
+        steps = parse_bridge_path(path, model)
+    except ValueError:
+        return None
+    links = {link.name: link for link in model.links}
+    notes: list[str] = []
+    for i in range(2, len(steps) - 1, 2):
+        hub = steps[i]
+        assert hub.arrive is not None and hub.leave is not None
+        entered = links[steps[i - 1].construct].hub_refs[hub.arrive].role
+        left = links[steps[i + 1].construct].hub_refs[hub.leave].role
+        if entered != left:
+            notes.append(f"enters {hub.construct} {_as_role(entered)}, leaves {_as_role(left)}")
+    return "; ".join(notes) or None
+
+
 def _effectivity_satellite(
     model: DVModel, link_name: str, link_pk: str, raw_metadata: dict[str, Any]
 ) -> tuple[str, dict[str, Any]] | None:
@@ -419,7 +446,13 @@ def render_bridge(
     """Spec §2.3: the first hub's keys cross-joined with the spine, then per link an inner join
     on the arriving participation's FK column and a validity clause — the link's effectivity
     satellite where one exists, its load date otherwise. Raises ``KeyError`` for a construct the
-    raw vault has no metadata for (the caller flags it)."""
+    raw vault has no metadata for (the caller flags it).
+
+    C92: a join from one link to the next through a hub leaves out that hub's zero keys (the
+    rows of its zero-key stage, WP86). A zero key keeps a link row whose participant is missing;
+    it stands for every missing instance at once, so two links meeting on it are no path — the
+    first bridge built on AdventureWorks was 701 x 27 659 such pairs and nothing else. A hub
+    without a zero-key stage is joined as before."""
     name = bridge_model_name(steps)
     hub_pk = str(raw_metadata["hubs"][steps[0].construct]["src_pk"])
     header = [
@@ -440,6 +473,7 @@ def render_bridge(
         ")",
     ]
     joins: list[str] = []
+    left_out: list[str] = []  # C92: the hubs walked through whose zero keys end a path
     columns: list[tuple[str, str, str]] = [("b", hub_pk, hub_pk)]
     used = {hub_pk, "AS_OF_DATE"}
     prev_alias, prev_column = "b", hub_pk
@@ -454,10 +488,19 @@ def render_bridge(
         arrive_fk, far_fk = fks[before.leave], fks[after.arrive]
         alias = f"l{n}"
         eff = _effectivity_satellite(model, link_step.construct, link_pk, raw_metadata)
-        joins += [
-            f"join {{{{ ref('{link_step.construct}') }}}} {alias}",
-            f"  on {alias}.{arrive_fk} = {prev_alias}.{prev_column}",
-        ]
+        on = f"  on {alias}.{arrive_fk} = {prev_alias}.{prev_column}"
+        if eff is None:
+            on += f" and {alias}.{ldts} <= b.AS_OF_DATE"
+        joins += [f"join {{{{ ref('{link_step.construct}') }}}} {alias}", on]
+        zero_stage = zero_key_stage_of(before.construct, raw_metadata) if n > 1 else None
+        if zero_stage is not None:  # C92: a missing participant ends the path
+            walked_pk = str(raw_metadata["hubs"][before.construct]["src_pk"])
+            joins.append(
+                f"  and {prev_alias}.{prev_column} not in "
+                f"(select z.{walked_pk} from {{{{ ref('{zero_stage}') }}}} z)"
+            )
+            step_meta[-1]["zero_key_stage"] = zero_stage
+            left_out.append(before.construct)
         if eff is not None:
             eff_name, eff_meta = eff
             e_pk, e_ldts = str(eff_meta["src_pk"]), str(eff_meta.get("src_ldts", "LOAD_DATETIME"))
@@ -485,7 +528,6 @@ def render_bridge(
             validity: dict[str, Any] = {"validity": "effectivity_satellite",
                                         "effectivity_satellite": eff_name}
         else:
-            joins[-1] += f" and {alias}.{ldts} <= b.AS_OF_DATE"
             validity = {"validity": "load_date", "effectivity_satellite": None}
         for column in (link_pk, far_fk):
             out = column
@@ -502,6 +544,11 @@ def render_bridge(
     select = ["", f"select b.{hub_pk}, b.AS_OF_DATE"]
     for alias, column, out in columns[1:]:
         select.append(f"    , {alias}.{column}" + (f" as {out}" if out != column else ""))
+    if left_out:
+        header += [
+            f"-- A missing participant ends a path: the join through {', '.join(left_out)} leaves",
+            "-- out the hub's zero keys, which stand for every missing instance at once (C92).",
+        ]
     lines = header + ["{{ config(materialized='table') }}", ""] + ctes + select + ["from base b"]
     lines += joins + [f"-- {name}", ""]
     meta = {
@@ -543,12 +590,16 @@ def build_bridges(
         sources = sorted({
             str(step["validity"]) for step in meta["steps"] if step["kind"] == "link"
         })
+        left_out = [str(step["construct"]) for step in meta["steps"] if "zero_key_stage" in step]
         result.flags.append(PipelineFlag(
             agent="code_generator",
             message=(
                 f"bridge {name} generated along {path}: {len(meta['steps']) // 2} link(s), "
                 f"validity by {', '.join(s.replace('_', ' ') for s in sources)}; rebuilt whole "
                 f"over the as-of spine (ADR-0016)"
+            ) + (
+                f"; a link row on the zero key of {', '.join(left_out)} — a missing "
+                "participant — ends a path and is left out" if left_out else ""
             ),
             kind=FlagKind.BRIDGE_GENERATED,
             asset=name,

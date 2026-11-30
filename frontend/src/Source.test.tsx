@@ -6,7 +6,10 @@ import type { SourceView } from "./types";
 // WP119 (C46) G5: the source section — state from the API, the schema choice from the catalogue,
 // the catalogue read and the profile posted as chosen, the row read confirmed before it is asked.
 vi.mock("./api", () => ({
-  ApiError: class extends Error {},
+  // the real class's fields: the status, the message, and a 409's `in_use` (C50)
+  ApiError: class extends Error {
+    constructor(public status: number, public detail: string, public inUse: unknown = null) { super(detail); }
+  },
   api: {
     source: vi.fn(),
     sourceTables: vi.fn(async () => [{ schema: "Sales", table: "Customer" }, { schema: "Sales", table: "Store" }]),
@@ -24,7 +27,7 @@ vi.mock("./api", () => ({
     })),
   },
 }));
-import { api } from "./api";
+import { api, ApiError } from "./api";
 
 const ok: SourceView = { state: "ok", url: "postgresql+psycopg2://reader:***@db.local/aw", dialect: "postgresql", schemas: ["Person", "Sales"] };
 
@@ -139,5 +142,41 @@ describe("Source — infer keys (WP140)", () => {
     vi.mocked(api.source).mockResolvedValue(ok);
     render(<SourceSection projectId="stores" files={[files[0]!]} onChanged={() => undefined} busy={false} />);
     expect(await screen.findByRole("button", { name: "infer keys" })).toBeDisabled();
+  });
+});
+
+// C50: a name a run has read is refused before the database is read — the section puts the API's
+// free name into the name field and says so; the next press writes there.
+describe("Source — a name a run has read (C50)", () => {
+  it("takes the offered name into the field and sends it with the next press", async () => {
+    vi.mocked(api.source).mockResolvedValue(ok);
+    vi.mocked(api.readCatalogue).mockRejectedValueOnce(new ApiError(409, "input file 'sales_source_schema.yml' is kept", {
+      name: "sales_source_schema.yml", readers: ["stores:20261107T101620658215Z"], free_name: "sales_source_schema_2.yml",
+    }));
+    const onChanged = vi.fn();
+    render(<SourceSection projectId="stores" onChanged={onChanged} busy={false} />);
+    const read = await screen.findByRole("button", { name: "read catalogue" });
+    fireEvent.click(screen.getByLabelText("schema Sales"));
+    fireEvent.click(read);
+    const note = await screen.findByRole("alert");
+    expect(note).toHaveTextContent("sales_source_schema.yml is kept: run stores:20261107T101620658215Z read it");
+    expect(note).toHaveTextContent("the name field now holds sales_source_schema_2.yml");
+    expect(screen.getByLabelText("catalogue file name")).toHaveValue("sales_source_schema_2.yml");
+    expect(onChanged).not.toHaveBeenCalled();
+    fireEvent.click(read);
+    await waitFor(() => expect(api.readCatalogue).toHaveBeenLastCalledWith("stores", { schemas: ["Sales"], views: false, name: "sales_source_schema_2.yml" }));
+    await screen.findByText(/metadata only$/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does the same where keys would be inferred onto an input a run has read", async () => {
+    vi.mocked(api.source).mockResolvedValue(ok);
+    vi.mocked(api.inferKeys).mockRejectedValueOnce(new ApiError(409, "kept", { name: "aw.yml", readers: ["stores:1", "stores:2"], free_name: "aw_2.yml" }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<SourceSection projectId="stores" files={[{ kind: "schema", name: "aw.yml", bytes: 10 }]} onChanged={() => undefined} busy={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "infer keys" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("aw.yml is kept: runs stores:1, stores:2 read it");
+    expect(screen.getByLabelText("inferred file name")).toHaveValue("aw_2.yml");
+    expect(screen.getByLabelText("schema file")).toHaveValue("aw.yml");
   });
 });

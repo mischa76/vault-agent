@@ -1,0 +1,8 @@
+version: 2
+models:
+- name: stg_SalesPerson
+  columns:
+  - name: TERRITORYID
+    tests:
+    - unique
+    - not_null

@@ -1,0 +1,20 @@
+version: 2
+models:
+- name: stg_SalesOrderHeader
+  columns:
+  - name: SALESORDERID
+    tests:
+    - unique
+    - not_null
+  - name: CUSTOMERID
+    tests:
+    - unique
+    - not_null
+  - name: TERRITORYID
+    tests:
+    - unique
+    - not_null
+  - name: CURRENCYRATEID
+    tests:
+    - unique
+    - not_null

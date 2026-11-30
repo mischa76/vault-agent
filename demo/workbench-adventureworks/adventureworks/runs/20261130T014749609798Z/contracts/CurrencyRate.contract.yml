@@ -1,0 +1,98 @@
+spec-version: 1.0.0
+name: CurrencyRate
+namespace: source
+dataAssetResourceName: datastore://source/CurrencyRate
+doc: Source-to-staging asset for currency exchange rates, with one record per currency
+  rate on a given date between a from-currency and a to-currency. The contract enforces
+  the declared schema and business-key constraints. Ownership and agreement are to
+  be confirmed at the human-in-the-loop checkpoint.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: CurrencyRateID
+  description: Unique identifier of the currency rate record.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: CurrencyRateDate
+  description: Date and time the exchange rate was obtained.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: FromCurrencyCode
+  description: Currency code of the source currency being converted from. References
+    the Currency asset's CurrencyCode.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ToCurrencyCode
+  description: Currency code of the target currency being converted to. References
+    the Currency asset's CurrencyCode.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: AverageRate
+  description: Average exchange rate for the day.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: number
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: EndOfDayRate
+  description: Exchange rate at the close of the day.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: number
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the record was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

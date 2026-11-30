@@ -313,6 +313,7 @@ async def test_agent_wires_staging_into_artifacts_and_metadata() -> None:
         # WP124 (C62): the bank model's effectivity satellite gets its two load-order tests
         "tests/sat_account_customer_eff__one_open_per_driving_key.sql",
         "tests/sat_account_customer_eff__end_after_start.sql",
+        "models/raw_vault/link_keys.yml",  # C91 (b): a relationships test per link participation
     }
     staging_meta = result.artifacts.automatedv_yaml["staging"]
     assert staging_meta["stg_account_customer"]["derived_columns"] == {

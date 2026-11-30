@@ -1,0 +1,49 @@
+spec-version: 1.0.0
+name: ProductDocument
+namespace: source
+dataAssetResourceName: datastore://source/ProductDocument
+doc: Link table associating products with documents (e.g., manuals or specifications)
+  in the Production schema. Each row relates one Product to one Document. The contract
+  enforces the schema and the business key (ProductID, DocumentNode); ownership and
+  agreement are to be confirmed at the human-in-the-loop checkpoint.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: ProductID
+  description: Identifier of the product linked to the document; references Product.ProductID.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: DocumentNode
+  description: Hierarchical node identifier of the document linked to the product;
+    references Document.DocumentNode.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: string
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the record was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

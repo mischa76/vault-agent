@@ -62,6 +62,7 @@ from vault_agent.state import (
     Hub,
     HubSource,
     KeyTranslation,
+    LinkHubRef,
     PipelineFlag,
     SourceTable,
     StageBinding,
@@ -125,6 +126,11 @@ class StagingSpec:
     # `derived` like the ratified aliases, carried the same way.
     participations: list[RoleParticipant] = field(default_factory=list)
     role_columns: dict[str, str] = field(default_factory=dict)
+    # C59 (ADR-0022): constant columns the stage adds — the name of each tracked satellite,
+    # which AutomateDV's `xts` reads from the stage. Kept apart from `derived`: a constant
+    # reads no column of the relation, so no binding rule sees it. Empty unless the run tracks
+    # deliveries.
+    constants: dict[str, str] = field(default_factory=dict)
 
     def add_hashed(self, name: str, value: str | list[str] | _HashDiff) -> None:
         if all(existing != name for existing, _ in self.hashed):
@@ -148,19 +154,26 @@ class StagingSpec:
             self.translations.append(translation)
             self.translation_columns.append(column)
 
-    def projected_apart(self, translation: KeyTranslation, column: str) -> str:
+    def projected_apart(
+        self, translation: KeyTranslation, column: str, own: Iterable[str] = ()
+    ) -> str:
         """WP100: the column ``translation`` projects — ``column`` unless an EARLIER translation
         of this stage already projects that name, then ``<KEY>_VIA_<THROUGH>`` (WP89's form).
         Two hubs keyed alike (`Department.Name`, `Shift.Name`) in one link once rendered
         `r1.NAME as NAME, r2.NAME as NAME`: dbt refused the view, and built, the stage would have
         hashed both hubs from one column. Decided here, BEFORE the hash key, the link key and the
-        null group are recorded over it, so the second `NAME` is never confused with the first."""
+        null group are recorded over it, so the second `NAME` is never confused with the first.
+
+        C93: nor with ``own`` — the key columns the same construct's untranslated participations
+        hash from the relation itself. `ProductSubcategory.Name` beside `ProductCategory.Name`
+        left one string for both keys, and WP89's later pass moved both onto the translated
+        column: the link held 4 rows for 37 subcategories."""
         taken = {
             normalize_identifier(c)
             for t, cols in zip(self.translations, self.translation_columns, strict=True)
             if t != translation
             for c in _projected(cols)
-        }
+        } | {normalize_identifier(c) for c in own}
         if normalize_identifier(column) in taken:
             return _via_column(column, translation.through_table)
         return column
@@ -171,6 +184,19 @@ class StagingSpec:
             tuple(_projected(column)): t
             for t, column in zip(self.translations, self.translation_columns, strict=True)
         }
+
+
+def _own_key_columns(participations: Iterable[tuple[LinkHubRef, Hub]]) -> set[str]:
+    """C93: the stage columns the given (untranslated) participations hash their hub keys from —
+    the hub's key list for an unqualified participation of a composite hub, the role-qualified
+    canonical key column otherwise; exactly what the stage's collection records for them."""
+    own: set[str] = set()
+    for ref, hub in participations:
+        if is_composite_key(hub) and ref.role is None and ref.source_key_column is None:
+            own.update(hub_key_columns(hub))
+        else:
+            own.add(role_bk_column(canonical_hub_key_column(hub), ref.role))
+    return own
 
 
 def _projected(column: str | list[str]) -> list[str]:
@@ -193,6 +219,9 @@ class StagingResult:
     flags: list[PipelineFlag]
     # WP86: hub name -> the zero-key stage its source_model list must end with.
     zero_key_hubs: dict[str, str] = field(default_factory=dict)
+    # C86: stage name -> every binding WP73 refused for it, as fields: the relation named and
+    # the key columns it lacks. The flag says the same in words; a reader branches on this.
+    refused: dict[str, list[tuple[str, list[str]]]] = field(default_factory=dict)
 
 
 def _to_column(label: str) -> str:
@@ -387,6 +416,10 @@ def collect_staging_specs(
         generated_links.append(link)
         spec = spec_for(link.name)
         bk_cols = []
+        # C93: what the untranslated participations hash from the relation itself.
+        own = _own_key_columns(
+            [(ref, hub_by_name[ref.hub]) for ref in link.hub_refs if ref.key_translation is None]
+        )
         for ref in link.hub_refs:
             # Role-qualify both the FK hash key and its source business-key column so a
             # self-referencing link gets two distinct columns (ADR-0009); unqualified refs
@@ -404,7 +437,7 @@ def collect_staging_specs(
                 if ref.key_translation is not None:
                     # WP100: each column apart from an earlier translation's, before anything
                     # is recorded over it.
-                    cols = [spec.projected_apart(ref.key_translation, c) for c in cols]
+                    cols = [spec.projected_apart(ref.key_translation, c, own) for c in cols]
                 bk_cols.extend(cols)
                 spec.add_hashed(role_fk_column(_hub_hashkey(hub, naming), ref.role), cols)
                 if ref.key_translation is not None:
@@ -425,7 +458,7 @@ def collect_staging_specs(
             if ref.key_translation is not None:
                 # WP100: apart from a column an earlier translation of this stage projects
                 # (two hubs keyed alike), before the hash key and the link key are recorded.
-                bk_col = spec.projected_apart(ref.key_translation, bk_col)
+                bk_col = spec.projected_apart(ref.key_translation, bk_col, own)
             bk_cols.append(bk_col)
             spec.add_hashed(role_fk_column(_hub_hashkey(hub, naming), ref.role), bk_col)
             if ref.key_translation is None:
@@ -521,6 +554,10 @@ def collect_staging_specs(
             else:
                 parent_link = links_by_name[sat.parent]
                 bk_cols = []
+                own = _own_key_columns([  # C93, as in the link's own stage
+                    (ref, hub_by_name[ref.hub]) for ref in parent_link.hub_refs
+                    if participation_key(ref.hub, ref.role) not in sat.participation_translations
+                ])
                 for ref in parent_link.hub_refs:
                     ref_hub = hub_by_name[ref.hub]
                     if is_composite_key(ref_hub) and ref.role is None:
@@ -536,7 +573,7 @@ def collect_staging_specs(
                         participation_key(ref.hub, ref.role)
                     )
                     if translated is not None:
-                        bk_col = spec.projected_apart(translated, bk_col)  # WP100, as above
+                        bk_col = spec.projected_apart(translated, bk_col, own)  # WP100, C93
                     bk_cols.append(bk_col)
                     src_col = _to_column(satellite_participation_column(sat, ref, ref_hub))
                     if translated is not None:
@@ -702,6 +739,21 @@ def zero_key_stage_name(hub: Hub, naming: NamingProfile = DEFAULT_NAMING) -> str
     return f"{naming.staging_prefix}{_base_name(hub.name)}_zero_keys"
 
 
+GENERATED_BINDING = "generated"  # WP86: a stage the generator made itself — a hub's zero keys
+
+
+def zero_key_stage_of(hub_name: str, raw_metadata: dict[str, Any]) -> str | None:
+    """C92: the zero-key stage a rendered hub reads (WP86), from the vault's own metadata — the
+    one of the hub's sources the generator made — or ``None`` for a hub no zero-keyed
+    participation reaches."""
+    sources = (raw_metadata.get("hubs", {}).get(hub_name) or {}).get("source_model")
+    staging = raw_metadata.get("staging") or {}
+    for stage in sources if isinstance(sources, list) else []:
+        if (staging.get(stage) or {}).get("source_binding") == GENERATED_BINDING:
+            return str(stage)
+    return None
+
+
 def render_zero_key_model(
     hub: Hub, columns: list[tuple[str, str]], profile: PlatformProfile, type_stage: str,
     naming: NamingProfile = DEFAULT_NAMING,
@@ -854,6 +906,7 @@ def bind_sources(
     ratified: dict[str, str] | None = None,
     carried_aliases: dict[str, dict[str, str]] | None = None,
     provenance: dict[str, str] | None = None,
+    refused: dict[str, list[tuple[str, list[str]]]] | None = None,
 ) -> list[PipelineFlag]:
     """Bind each staging model to its raw relation; flag every *inferred* binding.
 
@@ -873,7 +926,10 @@ def bind_sources(
     ``provenance`` (WP136) maps a normalised construct base to the declared table a new hub's
     own model names (:func:`hub_provenance`); it is the LAST tier, tried where no decision, no
     override, no carried binding and no name bound the stage, and judged by the same column
-    check."""
+    check.
+
+    ``refused`` (C86), where given, is filled with every refused binding by stage name — the
+    relation and the key columns it lacks, the refusal flag's content as fields."""
     overrides = source_overrides or {}
     carried = carried_bindings or {}
     decided = ratified or {}  # WP82: by stage name, before every rule
@@ -900,6 +956,8 @@ def bind_sources(
         missing = missing_stage_columns(spec, table)
         if not missing:
             return False
+        if refused is not None:
+            refused.setdefault(spec.name, []).append((table_name, list(missing)))
         flags.append(
             PipelineFlag(
                 agent="code_generator",
@@ -1172,6 +1230,8 @@ def render_stage_model(
     derived, hashed = _reserved_rewrite(spec, profile, relation_columns)
     derived = _text_casts(derived, text_columns, profile)  # WP121
     derived, hashed = _case_preserving_hashdiffs(derived, hashed, profile)  # WP123
+    # C59: AutomateDV's constant form, `!value`
+    derived = {**derived, **{name: "!" + value for name, value in spec.constants.items()}}
     binding = "declared source schema" if spec.bound else "inferred — see review queue"
     lines = [
         f"-- Generated AutomateDV staging model for the raw-vault constructs on "
@@ -1263,6 +1323,9 @@ def _stage_metadata(
             continue
         column = name.removesuffix(CASE_PRESERVING_SUFFIX)
         reads[name] = reads.get(column, [column])
+    for constant, literal in spec.constants.items():  # C59: a constant reads no column
+        derived_columns[constant] = "!" + literal
+        reads[constant] = []
     hashed: dict[str, object] = {}
     for name, value in hashed_columns:
         if isinstance(value, _HashDiff):
@@ -1867,8 +1930,15 @@ def build_staging(
     ratified_bindings: dict[str, StageBinding] | None = None,
     carried_aliases: dict[str, dict[str, str]] | None = None,
     naming: NamingProfile = DEFAULT_NAMING,
+    stage_constants: dict[str, dict[str, str]] | None = None,
 ) -> StagingResult:
     """The full staging pass: specs -> bindings -> rendered models + scaffolding.
+
+    ``stage_constants`` (C59, ADR-0022) are constant columns to add per stage model — the names
+    of the satellites a run tracks deliveries for. A constant is added only where the stage does
+    not already have a column of that name (`include_source_columns` passes every column of the
+    relation through, and a derived column of the same name would replace it); the caller reads
+    the stage's metadata to see whether it landed. ``None`` leaves every stage as it was.
 
     ``ratified_bindings`` (WP82) are the stages a human bound at sign-off, by stage name — the
     relation and its aliases; ``carried_aliases`` the aliases earlier increments ratified, applied
@@ -1915,11 +1985,13 @@ def build_staging(
     # WP77: the bindings earlier increments made travel with the catalogue, kept unless this
     # run's own resolution binds the stage (the offer tier and the proposals see only the
     # increment's tables, so a link bound by offer in step 3 would otherwise infer in step 4).
+    refused: dict[str, list[tuple[str, list[str]]]] = {}
     flags = bind_sources(
         specs, binding_schemas, source_overrides, binding_reasons, carried_bindings,
         ratified={name: b.relation for name, b in (ratified_bindings or {}).items()},
         carried_aliases=carried_aliases,
         provenance=hub_provenance(model, source_schemas, existing),  # WP136
+        refused=refused,  # C86
     )
     # Grounded runs only (ungrounded: no blocks, no source_name — byte-identical output).
     blocks = group_sources(specs, binding_schemas)
@@ -1971,6 +2043,20 @@ def build_staging(
 
     def relation_columns(spec: StagingSpec) -> list[str] | None:
         return declared_columns.get(normalize_identifier(spec.source_model)) if spec.bound else None
+
+    # C59: the tracked satellites' names, where the stage has no column of that name already.
+    for stage_name, constants in (stage_constants or {}).items():
+        staged = specs.get(stage_name)
+        if staged is None:
+            continue
+        taken = {
+            str(c).upper()
+            for c in [*staged.source_columns, *staged.derived,
+                      *(name for name, _ in staged.hashed), *(relation_columns(staged) or [])]
+        }
+        for column, value in constants.items():
+            if column.upper() not in taken:
+                staged.constants[column] = value
 
     # WP83: the bound relation itself, for the declared types the zero-key rule reads.
     declared_tables = {normalize_identifier(t.table): t for t in binding_schemas}
@@ -2028,7 +2114,7 @@ def build_staging(
             f"(source binding: generated — {view}, WP86)",
         )
         stage_meta = _stage_metadata(stage, profile)
-        stage_meta["source_binding"] = "generated"
+        stage_meta["source_binding"] = GENERATED_BINDING
         metadata[stage.name] = stage_meta
         zero_hubs[hub_name] = stage.name
     # WP102 (C36): a relation name over the platform's limit is refused by the warehouse; a
@@ -2065,7 +2151,7 @@ def build_staging(
     }
     return StagingResult(
         models=models, metadata=metadata, scaffolding=scaffolding, flags=flags,
-        zero_key_hubs=zero_hubs,
+        zero_key_hubs=zero_hubs, refused=refused,
     )
 
 

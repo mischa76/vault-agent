@@ -22,6 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, field_validator
 
 TechnicalCase = Literal["upper", "lower"]
+SATELLITE_NAME_SUFFIX = "_SAT_NAME"
 
 
 class NamingProfile(BaseModel):
@@ -55,6 +56,13 @@ class NamingProfile(BaseModel):
 
     def hashdiff(self, base: str) -> str:
         return self.fold(base + self.hashdiff_suffix)
+
+    def satellite_name_column(self, base: str) -> str:
+        """C59 (ADR-0022): the stage column that holds a tracked satellite's name as a constant
+        — ``CUSTOMER_DETAILS`` -> ``CUSTOMER_DETAILS_SAT_NAME``. As long as the hashdiff's
+        suffix, so a base whose hashdiff column fits an identifier limit fits here too. Not a
+        profile field: no warehouse table carries the column, only the stage view."""
+        return self.fold(base + SATELLITE_NAME_SUFFIX)
 
     @property
     def load_datetime_column(self) -> str:

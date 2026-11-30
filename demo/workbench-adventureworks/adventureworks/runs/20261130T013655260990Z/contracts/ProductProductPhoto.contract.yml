@@ -1,0 +1,62 @@
+spec-version: 1.0.0
+name: ProductProductPhoto
+namespace: source
+dataAssetResourceName: datastore://source/ProductProductPhoto
+doc: Associative record linking a product to a product photo, indicating whether the
+  photo is the product's primary image. Staged from the source ProductProductPhoto
+  table; the contract enforces the declared schema, business keys and not-null rules.
+  Ownership and agreement are to be confirmed at the human-in-the-loop checkpoint.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: ProductID
+  description: Identifier of the product the photo is associated with; references
+    the Product asset.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ProductPhotoID
+  description: Identifier of the photo associated with the product; references the
+    ProductPhoto asset.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: Primary
+  description: Indicates whether this photo is the primary photo for the product.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: boolean
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the record was last modified in the source system.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

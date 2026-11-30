@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deriveStrip, deriveUsage, eventLine, filterEvents } from "./derive";
-import type { GraphNode, TraceEvent } from "./types";
+import { deriveStrip, deriveUsage, eventLine, filterEvents, inputNameWarnings } from "./derive";
+import type { GraphNode, ProjectFile, TraceEvent } from "./types";
 
 const NODES: GraphNode[] = [
   { id: "orchestrator", tool_name: null }, { id: "requirements_parser", tool_name: "emit_requirements" },
@@ -59,5 +59,56 @@ describe("eventLine and filterEvents", () => {
     expect(filterEvents(events, { kinds: new Set(["llm_call"]), tool: null, text: "" })).toHaveLength(2);
     expect(filterEvents(events, { kinds: new Set(["llm_call"]), tool: "emit_dv_model", text: "" })).toHaveLength(1);
     expect(filterEvents(events, { kinds: new Set(["llm_call", "llm_route"]), tool: null, text: "llm_route" })).toHaveLength(1);
+  });
+});
+
+// C55: a run started with one domain's requirements and another's schema — the names said so.
+describe("inputNameWarnings (C55)", () => {
+  const f = (kind: ProjectFile["kind"], name: string): ProjectFile => ({ kind, name, bytes: 1 });
+  const files = [
+    f("requirements", "person_requirements.md"), f("requirements", "hr_requirements.md"),
+    f("requirements", "production_requirements.md"),
+    f("schema", "source_schema.yml"), f("profiling", "profiling.yml"),
+    f("schema", "production_source_schema.yml"), f("profiling", "production_profiling.yml"),
+  ];
+  it("names a schema and a profile that are named like another requirements document", () => {
+    expect(inputNameWarnings(files, "hr_requirements.md", ["production_source_schema.yml", "production_profiling.yml"])).toEqual([
+      "production_source_schema.yml is named like production_requirements.md, not like the selected hr_requirements.md",
+      "production_profiling.yml is named like production_requirements.md, not like the selected hr_requirements.md",
+    ]);
+  });
+  it("names a file of the same kind that is named like the requirements document", () => {
+    expect(inputNameWarnings(files, "production_requirements.md", ["source_schema.yml", null])).toEqual([
+      "source_schema.yml is selected, while production_source_schema.yml is named like production_requirements.md",
+    ]);
+  });
+  it("says nothing where the names agree, or where no other file carries either prefix", () => {
+    expect(inputNameWarnings(files, "production_requirements.md", ["production_source_schema.yml", "production_profiling.yml"])).toEqual([]);
+    expect(inputNameWarnings(files, "hr_requirements.md", ["source_schema.yml", "profiling.yml"])).toEqual([]);
+    expect(inputNameWarnings(files, "hr_requirements.md", [null, null])).toEqual([]);
+    expect(inputNameWarnings(files, "", ["production_source_schema.yml"])).toEqual([]);
+  });
+  it("is silent on five of a six-start chain and speaks on the one start with a foreign document", () => {
+    // The project's files in the order they were added; each start sees the list up to its files.
+    const order = [
+      f("requirements", "person_requirements.md"), f("requirements", "hr_requirements.md"),
+      f("requirements", "production_requirements.md"), f("requirements", "purchasing_requirements.md"),
+      f("requirements", "sales_requirements.md"), f("schema", "source_schema.yml"), f("profiling", "profiling.yml"),
+      f("schema", "production_source_schema.yml"), f("profiling", "production_profiling.yml"),
+      f("schema", "purchasing_source_schema.yml"), f("profiling", "purchasing_profiling.yml"),
+      f("schema", "sales_source_schema.yml"), f("profiling", "sales_profiling.yml"),
+    ];
+    const starts: [string, string, string, number][] = [
+      ["person_requirements.md", "source_schema.yml", "profiling.yml", 0],
+      ["hr_requirements.md", "source_schema.yml", "profiling.yml", 0],
+      ["hr_requirements.md", "production_source_schema.yml", "production_profiling.yml", 2],
+      ["production_requirements.md", "production_source_schema.yml", "production_profiling.yml", 0],
+      ["purchasing_requirements.md", "purchasing_source_schema.yml", "purchasing_profiling.yml", 0],
+      ["sales_requirements.md", "sales_source_schema.yml", "sales_profiling.yml", 0],
+    ];
+    for (const [req, schema, profiling, lines] of starts) {
+      const seen = order.slice(0, order.findIndex((x) => x.name === profiling) + 1);
+      expect(inputNameWarnings(seen, req, [schema, profiling]), req).toHaveLength(lines);
+    }
   });
 });

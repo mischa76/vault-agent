@@ -71,17 +71,66 @@ export function App() {
 
   // Perspective data: the checkpoint while paused, the model and the artefacts once the run is not running.
   const status = run?.status;
+  const answering = Boolean(run?.answering); // C85: a terminal's `resume` is at work on the run
   useEffect(() => {
     if (!run || status === "running") return;
     const id = run.id;
     let cancelled = false;
-    if (status === "paused") api.checkpoint(id).then((c) => { if (!cancelled) setCheckpoint(c); }).catch((e: unknown) => { if (!cancelled) setError(detail(e)); });
+    if (answering) setCheckpoint(null);
+    if (status === "paused" && !answering) api.checkpoint(id).then((c) => { if (!cancelled) setCheckpoint(c); }).catch((e: unknown) => { if (!cancelled) setError(detail(e)); });
     api.artefacts(id).then((a) => { if (!cancelled) setArtefacts(a); }).catch(() => undefined);
     api.projectCheck(id).then((c) => { if (!cancelled) setCheck(c); }).catch(() => undefined);
     api.model(id).then((m) => { if (!cancelled) { setModel(m); setModelError(null); } }).catch((e: unknown) => { if (!cancelled) setModelError(detail(e)); });
     if (route.project) void refreshProject(route.project);
     return () => { cancelled = true; };
-  }, [run?.id, status, route.project, refreshProject]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run?.id, status, answering, route.project, refreshProject]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // C85: while a terminal's `resume` works on the run, the page asks the run folder again as it does
+  // for a running run — the mark goes when that command reaches the next checkpoint or the end, and
+  // the effect above then reads the checkpoint, the model and the artefacts.
+  useEffect(() => {
+    if (!route.run || !answering) return;
+    const id = route.run;
+    let cancelled = false, timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const [r, ev] = await Promise.all([api.run(id), api.events(id, next.current)]);
+        if (cancelled) return;
+        setRun(r);
+        if (ev.events.length) { setEvents((old) => [...old, ...ev.events]); next.current = ev.next; }
+        setNow(new Date());
+        if (r.answering) timer = setTimeout(tick, POLL_MS);
+      } catch (e) { if (!cancelled) setError(detail(e)); }
+    };
+    timer = setTimeout(tick, POLL_MS);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [route.run, answering]);
+
+  // C82: a paused run may be answered by `vault-agent resume` in a terminal. When the reader
+  // comes back to the page it asks again: the run, the trace's new lines, and the checkpoint the
+  // run folder holds now — replaced only where it differs, so an answer being typed stays.
+  useEffect(() => {
+    if (!route.run || !(status === "paused" || status === "interrupted" || status === "crashed")) return;
+    const id = route.run;
+    let cancelled = false;
+    const again = () => {
+      if (document.visibilityState !== "visible") return;
+      void (async () => {
+        try {
+          const [r, ev] = await Promise.all([api.run(id), api.events(id, next.current)]);
+          if (cancelled) return;
+          setRun(r);
+          if (ev.events.length) { setEvents((old) => [...old, ...ev.events]); next.current = ev.next; }
+          if (r.status !== "paused" || r.answering) { setCheckpoint(null); return; }
+          const c = await api.checkpoint(id);
+          if (!cancelled) setCheckpoint((old) => (JSON.stringify(old) === JSON.stringify(c) ? old : c));
+        } catch (e) { if (!cancelled) setError(detail(e)); }
+      })();
+    };
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+    return () => { cancelled = true; window.removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); };
+  }, [route.run, status]);
 
   async function createProject() {
     if (!newName.trim()) return;
@@ -108,7 +157,11 @@ export function App() {
         };
         setTimeout(() => void poll(), POLL_MS);
       }
-    } catch (e) { setError(detail(e)); } finally { setBusy(false); }
+    } catch (e) {
+      setError(detail(e));
+      // C82: a refusal may mean the run was answered elsewhere — show what it is now.
+      api.run(run.id).then((r) => { setRun(r); if (r.status !== "paused" || r.answering) setCheckpoint(null); }).catch(() => undefined);
+    } finally { setBusy(false); }
   }
 
   async function parseProject(id: string) {
@@ -138,7 +191,11 @@ export function App() {
         };
         setTimeout(() => void poll(), POLL_MS);
       }
-    } catch (e) { setError(detail(e)); } finally { setBusy(false); }
+    } catch (e) {
+      setError(detail(e));
+      // C85: a refusal may mean a terminal took the run up — show what it is now.
+      api.run(run.id).then((r) => setRun(r)).catch(() => undefined);
+    } finally { setBusy(false); }
   }
 
   async function ask(text: string) {
@@ -211,7 +268,7 @@ export function App() {
             {perspectives.map((p) => (
               <button key={p} type="button" role="tab" aria-selected={route.perspective === p} onClick={() => navigate({ perspective: p })}
                 className={`border-b-2 px-3 py-2 text-sm ${route.perspective === p ? "border-accent text-ink" : "border-transparent text-ink-dim hover:text-ink"}`}>
-                {LABEL[p]}{p === "review" && run?.status === "paused" ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-warn align-middle" /> : null}
+                {LABEL[p]}{p === "review" && run?.status === "paused" && !run.answering ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-warn align-middle" /> : null}
               </button>
             ))}
           </div>
@@ -220,8 +277,9 @@ export function App() {
             {!route.project ? <Welcome count={projects.length} /> : null}
             {route.project && !project ? <Empty>loading…</Empty> : null}
             {project && route.perspective === "project" ? (
-              <ProjectPerspective project={project} busy={busy} onChanged={() => void refreshProject(project.id)}
+              <ProjectPerspective key={project.id} project={project} busy={busy} onChanged={() => void refreshProject(project.id)}
                 onOpenRun={(id) => navigate({ project: project.id, run: id, perspective: "run" })}
+                onRunDeleted={(id) => { if (id === route.run) navigate({ project: project.id, run: null, perspective: "project" }); }}
                 onDeleted={() => { setProject(null); void refreshProjects(); navigate({ project: null, run: null, perspective: "project" }); }} />
             ) : null}
             {route.run && !run ? <Empty>loading the run…</Empty> : null}
@@ -251,6 +309,7 @@ export function App() {
         {run ? (
           <>
             <span className="flex items-center gap-2"><Dot status={run.status} pulse />{run.status}</span>
+            {run.answering ? <span className="text-warn">{run.answering.by === "workbench" ? "another workbench is at work" : "a terminal is at work"}</span> : null}
             <span>elapsed {formatDuration(elapsed)}</span>
             <span>{usage.calls} calls</span>
             <span>in {formatTokens(usage.input)} · out {formatTokens(usage.output)}</span>

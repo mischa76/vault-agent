@@ -5,8 +5,8 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
@@ -19,13 +19,14 @@ from vault_agent.ui.console import ConsoleAnswer, answer
 from vault_agent.ui.graphs import area_views, build_source_mermaid, node_catalogue
 from vault_agent.ui.projects import (
     FileKind,
+    InputInUseError,
     ProjectConflictError,
     ProjectError,
     ProjectNotFoundError,
     ProjectSettings,
     ProjectStore,
 )
-from vault_agent.ui.runs import RunConflictError, RunManager
+from vault_agent.ui.runs import RunAnsweringError, RunConflictError, RunManager
 
 STATIC_DIR = Path(__file__).parent / "static"
 _NO_BUNDLE = """<!doctype html><meta charset="utf-8"><title>vault-agent workbench</title>
@@ -66,6 +67,9 @@ class StartRun(BaseModel):
     as_of_end: date | None = None
     as_of_grain: str = "day"
     bridges: list[str] = Field(default_factory=list)  # WP115: the CLI's repeatable --bridge
+    # C59 (ADR-0022): the CLI's --track-deliveries/--no-track-deliveries; None = the project's
+    # setting, else the choice of the run being extended.
+    track_deliveries: bool | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -144,7 +148,26 @@ def create_app(root: Path, static: Path | None = None) -> FastAPI:
     runs = RunManager(store)
     app = FastAPI(title="vault-agent workbench", version="0.1")
 
+    @app.exception_handler(InputInUseError)
+    def _input_in_use(_: Request, exc: InputInUseError) -> JSONResponse:
+        """C50: the 409 for an input a run has read — the message as every refusal carries it,
+        and the fields a client acts on (the offered name is not parsed out of the message)."""
+        return JSONResponse(status_code=409, content={
+            "detail": str(exc),
+            "in_use": {"name": exc.name, "readers": exc.readers, "free_name": exc.free_name},
+        })
+
+    @app.exception_handler(RunAnsweringError)
+    def _run_answering(_: Request, exc: RunAnsweringError) -> JSONResponse:
+        """C85: the 409 for a run a terminal's `resume` is at work on — the message, and the
+        pointer's mark as fields (since when, which process, which machine)."""
+        return JSONResponse(status_code=409, content={
+            "detail": str(exc), "answering": exc.answering,
+        })
+
     def _guard(exc: Exception) -> HTTPException:
+        if isinstance(exc, InputInUseError | RunAnsweringError):
+            raise exc  # answered by the handlers above, with their fields
         if isinstance(exc, RunConflictError | ProjectConflictError):
             return HTTPException(status_code=409, detail=str(exc))
         if isinstance(exc, ProjectNotFoundError):
@@ -171,6 +194,7 @@ def create_app(root: Path, static: Path | None = None) -> FastAPI:
     @app.get("/api/projects/{project_id}")
     def get_project(project_id: str) -> dict[str, Any]:
         try:
+            runs.follow_project(project_id)  # C82: a paused run answered in a terminal
             return {**store.get(project_id), "runs": store.runs(project_id)}
         except ProjectError as exc:
             raise _guard(exc) from exc
@@ -307,6 +331,7 @@ def create_app(root: Path, static: Path | None = None) -> FastAPI:
     def read_catalogue(project_id: str, body: ReadCatalogue) -> dict[str, Any]:
         try:
             store.get(project_id)
+            store.refuse_replacing(project_id, body.name)  # C50: before the database is read
         except ProjectError as exc:
             raise _guard(exc) from exc
         url = _need_source()
@@ -337,6 +362,8 @@ def create_app(root: Path, static: Path | None = None) -> FastAPI:
         try:
             project = store.get(project_id)
             path = store.input_path(project_id, body.schema_file)
+            # C50: before a row is read — without a name the file goes onto its input
+            store.refuse_replacing(project_id, body.name or body.schema_file)
         except ProjectError as exc:
             raise _guard(exc) from exc
         kind = next((f["kind"] for f in project["files"] if f["name"] == body.schema_file), None)
@@ -383,6 +410,7 @@ def create_app(root: Path, static: Path | None = None) -> FastAPI:
     def make_profile(project_id: str, body: MakeProfile) -> dict[str, Any]:
         try:
             store.get(project_id)
+            store.refuse_replacing(project_id, body.name)  # C50: before a row is read
         except ProjectError as exc:
             raise _guard(exc) from exc
         if not body.reads_rows:
@@ -435,6 +463,7 @@ def create_app(root: Path, static: Path | None = None) -> FastAPI:
                 llm=LLMOptions(primary_model=body.primary_model, heavy_model=body.heavy_model,
                                anthropic_base_url=body.anthropic_base_url),  # WP113
                 naming=body.naming,  # WP114
+                track_deliveries=body.track_deliveries,  # C59
             )
         except (ProjectError, RunConflictError) as exc:
             raise _guard(exc) from exc

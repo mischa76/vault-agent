@@ -1,0 +1,74 @@
+spec-version: 1.0.0
+name: SalesPersonQuotaHistory
+namespace: source
+dataAssetResourceName: datastore://source/SalesPersonQuotaHistory
+doc: Historical record of sales quota values assigned to a salesperson, one row per
+  salesperson per quota date. The contract enforces the declared schema and business-key
+  uniqueness/not-null rules; value-level semantics are minimal because no requirements
+  specify thresholds.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: BusinessEntityID
+  description: Identifier of the salesperson (business entity) to whom the quota applies;
+    references SalesPerson.BusinessEntityID.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: integer
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: QuotaDate
+  description: Date on which the sales quota became effective for the salesperson.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: SalesQuota
+  description: Sales quota amount assigned to the salesperson as of the quota date.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: number
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: rowguid
+  description: Globally unique identifier (GUID) for the row, used by the source system
+    for replication.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Timestamp of when the source row was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

@@ -1,0 +1,8 @@
+version: 2
+models:
+- name: stg_CreditCard
+  columns:
+  - name: CARDNUMBER
+    tests:
+    - unique
+    - not_null

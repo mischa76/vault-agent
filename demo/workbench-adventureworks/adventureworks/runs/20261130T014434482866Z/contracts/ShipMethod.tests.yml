@@ -1,0 +1,8 @@
+version: 2
+models:
+- name: stg_ShipMethod
+  columns:
+  - name: ROWGUID
+    tests:
+    - unique
+    - not_null

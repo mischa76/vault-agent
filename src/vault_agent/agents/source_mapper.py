@@ -552,6 +552,7 @@ def rebind_staging(state: VaultAgentState) -> None:
     if not overrides and not state.ratified_bindings:
         return
     from vault_agent.agents.staging_generator import build_staging
+    from vault_agent.delivery_tracking import settle_delivery_tracking, stage_constants
 
     result = build_staging(
         state.dv_model,
@@ -568,11 +569,18 @@ def rebind_staging(state: VaultAgentState) -> None:
         business_vault=state.business_vault,  # WP91
         ratified_bindings=state.ratified_bindings,  # WP82: a human's decision, applied last
         carried_aliases=state.carried_aliases,  # WP82
+        naming=state.naming,  # C89: the run's profile, as code_generator passes it
+        stage_constants=stage_constants(state.artifacts.automatedv_yaml),  # C59
     )
     # Apply the FULL result (WP9.1 F2) — mirror code_generator so metadata and scaffolding
     # don't keep the pre-rebind bindings. models + scaffolding + the staging metadata block.
+    from vault_agent.agents.code_generator import generator_scaffolding
+
     state.artifacts.staging_models = result.models
-    state.artifacts.scaffolding = result.scaffolding
+    # C90: with what the generator adds from the raw vault's metadata (WP124's tests and README).
+    state.artifacts.scaffolding = generator_scaffolding(
+        result.scaffolding, state.artifacts.automatedv_yaml, state.dv_model  # C91 (b)
+    )
     if state.artifacts.automatedv_yaml:
         state.artifacts.automatedv_yaml["staging"] = result.metadata
         from vault_agent.agents.code_generator import apply_zero_key_hubs
@@ -594,8 +602,9 @@ def rebind_staging(state: VaultAgentState) -> None:
         if construct_stage_name(f.asset or "", state.naming) not in refused  # WP73's refusal stands
     ]
     # WP136: which key an unoffered link's relation lacks — told where its stage stayed inferred.
+    # C86: and which key a link's refused relation lacks, from the refusal's own fields.
     gaps = [
-        f for f in link_key_gap_flags(state)
+        f for f in link_key_gap_flags(state, result.refused)
         if (result.metadata.get(construct_stage_name(f.asset or "", state.naming)) or {}).get(
             "source_binding"
         ) == "inferred"
@@ -603,3 +612,5 @@ def rebind_staging(state: VaultAgentState) -> None:
     state.flags = dedupe_flags(
         [f for f in state.flags if f.kind not in rebound] + result.flags + evidence + gaps
     )
+    # C59 (ADR-0022): a tracked satellite's table stands only while its stage carries its name.
+    settle_delivery_tracking(state)

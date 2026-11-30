@@ -1,0 +1,228 @@
+# Entity resolution against the existing vault — review & ratify (WP29).
+# resolution: <existing construct name> | NEW | same_as_candidate | unresolved
+# Then:  vault-agent resume --resolutions <this file>
+# Or:    vault-agent resume --resolve "concept=hub_name"
+# A merge is applied ONLY after you ratify it — an unratified proposal never
+# steers the modeler, because a wrong merge writes foreign keys into live history.
+resolutions:
+- concept: customer::AccountNumber (customer account number assigned by the accounting
+    system)
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - 'Customer.AccountNumber: ''Unique number identifying the customer assigned by
+    the accounting system''. It is an alternate identifier of the customer.'
+  - No existing hub models a customer. hub_business_entity is keyed by BusinessEntityID,
+    which is a different identifier. Customer.PersonID and Customer.StoreID only link
+    to it as foreign keys.
+  confidence: 0.6
+  ratification_status: accepted
+- concept: customer::CustomerID
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - Customer.CustomerID is the primary key of its own table. No existing hub is keyed
+    on CustomerID.
+  - Customer references Person.BusinessEntityID and Store.BusinessEntityID through
+    PersonID and StoreID. That is a relationship, not an assertion that the customer
+    is the business entity.
+  confidence: 0.75
+  ratification_status: accepted
+- concept: store::BusinessEntityID (business entity reference)
+  resolution: hub_business_entity
+  category: comment_grounded
+  evidence:
+  - Store.BusinessEntityID is the primary key. Its comment says it is a foreign key
+    to a BusinessEntityID.
+  - The key name, int type and meaning are the same as the BusinessEntityID business
+    key of hub_business_entity.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: sales order::SalesOrderNumber (sales order number)
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - SalesOrderHeader.SalesOrderNumber identifies a sales order. The only order hub
+    in the vault is hub_purchase_order, which is keyed by PurchaseOrderID and is the
+    vendor purchasing side.
+  - Nothing links sales orders to purchase orders.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: sales order::SalesOrderID
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - SalesOrderHeader.SalesOrderID is the primary key of the sales order. The vault
+    has no sales order hub.
+  - hub_purchase_order (PurchaseOrderID) is a different concept.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: sales order line::SalesOrderID + SalesOrderDetailID (order line number
+    within the order)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - SalesOrderDetail is the line of a sales order. The existing hub_purchase_order_line
+    belongs to purchase orders (PurchaseOrderDetail).
+  - The keys differ and nothing cross-references them.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: sales representative::BusinessEntityID (business entity / employee reference)
+  resolution: hub_business_entity
+  category: comment_grounded
+  evidence:
+  - SalesPerson.BusinessEntityID is documented as a 'Foreign key to Employee.BusinessEntityID'.
+  - hub_business_entity is already fed by Employee and keyed on BusinessEntityID,
+    so the key is the same.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: sales territory::TerritoryID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - SalesTerritory.TerritoryID is the primary key of the territory lookup table. No
+    existing hub models a sales territory.
+  - hub_state_province has a satellite named territory, but that is a different concept.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: sales territory::Name (territory name)
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - SalesTerritory.Name is 'Sales territory description'. Name is a common column
+    and a shared stem is not evidence of identity.
+  - No existing hub models a sales territory.
+  confidence: 0.8
+  ratification_status: accepted
+- concept: sales reason::SalesReasonID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - SalesReason.SalesReasonID is the primary key of a lookup of customer purchase
+    reasons. Nothing in the vault models it. The existing hub_scrap_reason is a manufacturing
+    concept.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: sales reason::Name (sales reason description)
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - SalesReason.Name describes a sales reason. The existing Name-keyed hubs, such
+    as hub_scrap_reason, cover unrelated concepts.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: credit card::CreditCardID (card record in the operational system)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - CreditCard.CreditCardID is the primary key. The vault has no credit card or payment
+    instrument hub.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: credit card::CardNumber
+  resolution: NEW
+  category: semantic
+  evidence:
+  - CreditCard.CardNumber is an attribute or alternate identifier of the same card
+    entity. No existing hub holds card data.
+  - It is sensitive data and is not a business key shared with an existing hub.
+  confidence: 0.75
+  ratification_status: accepted
+- concept: special offer::SpecialOfferID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - SpecialOffer.SpecialOfferID is the primary key of the discount lookup. The vault
+    has no promotion or discount hub.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: currency::CurrencyCode (ISO currency code)
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - Currency.CurrencyCode is the ISO currency code, the primary key of the currency
+    lookup. The vault has no currency hub.
+  - hub_country_region is keyed by CountryRegionCode, which is a different identifier.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: currency rate::FromCurrencyCode + ToCurrencyCode + CurrencyRateDate
+  resolution: NEW
+  category: semantic
+  evidence:
+  - CurrencyRate holds exchange rates. This is the natural key of a rate. The vault
+    has no currency rate hub.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: currency rate::CurrencyRateID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - CurrencyRate.CurrencyRateID is the surrogate primary key of exchange rates. The
+    vault has no currency rate hub.
+  confidence: 0.85
+  ratification_status: accepted
+- concept: country/region::CountryRegionCode
+  resolution: hub_country_region
+  category: exact_key
+  evidence:
+  - CountryRegionCurrency.CountryRegionCode and SalesTerritory.CountryRegionCode are
+    both documented as a 'Foreign key to CountryRegion.CountryRegionCode'.
+  - This is the same ISO code as the business key of hub_country_region.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: sales tax rate::SalesTaxRateID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - SalesTaxRate.SalesTaxRateID is the primary key of the tax rate lookup. The vault
+    has no tax rate hub.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: sales tax rate::StateProvinceID + TaxType
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - This is a candidate composite key for the sales tax rate entity. The vault has
+    no tax rate hub.
+  - StateProvinceID only references the existing state/province concept. The existing
+    hub_state_province is keyed by Name, not by an ID, so it is not a match for the
+    tax rate itself.
+  confidence: 0.75
+  ratification_status: accepted
+- concept: shopping cart item::ShoppingCartID + ShoppingCartItemID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - ShoppingCartItem holds online customer cart contents. The vault has no cart or
+    item hub.
+  confidence: 0.88
+  ratification_status: accepted
+- concept: shopping cart::ShoppingCartID (shopping cart identifier)
+  resolution: NEW
+  category: semantic
+  evidence:
+  - ShoppingCartItem.ShoppingCartID is 'Shopping cart identification number'. The
+    vault has no shopping cart hub.
+  confidence: 0.8
+  ratification_status: accepted
+- concept: person::BusinessEntityID (person reference)
+  resolution: hub_business_entity
+  category: comment_grounded
+  evidence:
+  - PersonCreditCard.BusinessEntityID is a 'Foreign key to Person.BusinessEntityID'.
+  - hub_business_entity is already fed by Person and keyed on BusinessEntityID.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: product::ProductID
+  resolution: unresolved
+  category: comment_grounded
+  evidence:
+  - The sales tables SalesOrderDetail, ShoppingCartItem and SpecialOfferProduct define
+    ProductID as a 'Foreign key to Product.ProductID'. That asserts the same real-world
+    product.
+  - hub_product is keyed on ProductNumber, not ProductID, and the new source supplies
+    no ProductNumber and no mapping table. The keys differ, so it cannot be merged
+    into the hub and needs a human flag.
+  - human ratification
+  confidence: 0.6
+  ratification_status: overridden

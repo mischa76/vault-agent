@@ -1,0 +1,74 @@
+spec-version: 1.0.0
+name: EmployeePayHistory
+namespace: source
+dataAssetResourceName: datastore://source/EmployeePayHistory
+doc: 'Employee pay history: one record per employee per pay rate change, capturing
+  the date the rate took effect, the hourly rate and the pay frequency. The contract
+  enforces the schema and business-key uniqueness; value-level semantics are not yet
+  grounded in stated requirements and are left for review.'
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: BusinessEntityID
+  description: Identifier of the employee (business entity) whose pay rate changed;
+    refers to the Employee record.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: RateChangeDate
+  description: Date and time on which the pay rate change took effect.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: Rate
+  description: Pay rate for the employee as of the rate change date.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: number
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: PayFrequency
+  description: Code describing how often the employee is paid. The allowed values
+    and their meanings are not specified in the requirements.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: integer
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the source record was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

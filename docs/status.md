@@ -22,8 +22,8 @@ vault can be extended (`run --existing`); an extension adds and never migrates.
   the current model generation are green. The modeller's choices vary between runs: one run is a shape, not a
   distribution.
 - **Built on PostgreSQL:** the chain's projects, the bank and mapping demos, and the shipped
-  workbench demo (`demo/workbench-adventureworks/`), which builds whole and inserts nothing on a
-  second build. Two of its link stages still need a hand-made view.
+  workbench demo (`demo/workbench-adventureworks/`, regenerated 2026-11-30), which builds whole without
+  a warning, inserts nothing on a second build and needs no hand-made view.
 - **Built on Databricks:** the bank demo and the AdventureWorks chain (October 2026, operations
   manual 9.6).
 - **Keyless:** every gate, every generator path and the workbench API, in a suite that runs without
@@ -44,7 +44,10 @@ vault can be extended (`run --existing`); an extension adds and never migrates.
 - **Hub keys.** Since ADR-0021 the key of a hub is decided from the source's declared keys and the
   ranked candidates, and asked at the checkpoint where they disagree. A source catalogue without
   declared keys gets no decision.
-- **Loading.** The generated vault has no record-tracking satellites and no delete detection.
+- **Loading.** Delivery tracking is opt-in (`--track-deliveries`): a tracking table per satellite and a
+  last-seen view say which load delivered which key — built on PostgreSQL, not on Databricks. A deletion is
+  not stated: a key missing from a load is a deleted key only where the source delivers in full, and the
+  generator is not told which sources do.
 - **Use.** A single-user tool run by a practitioner on their own machine (ADR-0015); no
   authentication, no shared state.
 - **Review load.** A human answers on the order of 85 decisions for the five-step chain. That

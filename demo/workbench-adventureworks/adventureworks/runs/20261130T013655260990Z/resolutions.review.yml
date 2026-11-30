@@ -1,0 +1,214 @@
+# Entity resolution against the existing vault — review & ratify (WP29).
+# resolution: <existing construct name> | NEW | same_as_candidate | unresolved
+# Then:  vault-agent resume --resolutions <this file>
+# Or:    vault-agent resume --resolve "concept=hub_name"
+# A merge is applied ONLY after you ratify it — an unratified proposal never
+# steers the modeler, because a wrong merge writes foreign keys into live history.
+resolutions:
+- concept: product::ProductNumber
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Product.ProductNumber ('Unique product identification number') has no counterpart
+    in the vault; no existing hub is about products. The existing hubs cover people/business
+    entities, addresses, HR and job candidates.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: product::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Product.Name is the name of a product. The existing hubs keyed on Name (address_type,
+    contact_type, state_province, department, shift) are different concepts. A shared
+    column name is not evidence.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: product::ProductID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Product.ProductID is the primary key of Product. No existing hub has a product
+    key. The vault's integer keys (BusinessEntityID, AddressID, PhoneNumberTypeID,
+    JobCandidateID) are different identifiers.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: product category::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ProductCategory.Name is a category description. The vault has no product category
+    hub.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: product category::ProductCategoryID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ProductCategory.ProductCategoryID is the primary key of a product-domain table
+    that the vault does not model.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: product subcategory::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ProductSubcategory.Name is a subcategory description. The vault has no product
+    subcategory hub.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: product subcategory::ProductSubcategoryID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ProductSubcategory.ProductSubcategoryID is the primary key of a product-domain
+    table the vault does not model.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: product model::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ProductModel.Name is a product model description. The vault has no product model
+    hub.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: product model::ProductModelID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ProductModel.ProductModelID is the primary key of a product-domain table the vault
+    does not model.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: culture::CultureID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Culture.CultureID (nchar(6)) identifies languages. hub_country_region is keyed
+    on CountryRegionCode and nothing says the two populations are related. The vault
+    has no culture or language hub.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: culture::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Culture.Name is a language/culture description. No existing hub models cultures.
+    The existing hubs keyed on Name are unrelated concepts.
+  confidence: 0.88
+  ratification_status: accepted
+- concept: unit of measure::UnitMeasureCode
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - UnitMeasure.UnitMeasureCode is the primary key of a unit-of-measure lookup. The
+    vault has no such hub.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: unit of measure::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - UnitMeasure.Name is a unit of measure description. The vault has no such hub.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: location::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Location.Name describes a manufacturing/inventory location. It is not the same
+    as hub_address, which is keyed on AddressID and models postal addresses. No cross-reference
+    is given.
+  confidence: 0.88
+  ratification_status: accepted
+- concept: location::LocationID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - Location.LocationID (smallint) identifies a manufacturing/inventory location ('Product
+    inventory and manufacturing locations'). It does not match hub_address's AddressID,
+    and no mapping exists.
+  confidence: 0.9
+  ratification_status: accepted
+- concept: work order::WorkOrderID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - WorkOrder.WorkOrderID identifies manufacturing work orders. The vault has no work
+    order hub.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: scrap reason::Name
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ScrapReason.Name is a failure description in a manufacturing lookup. The vault
+    has no such hub.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: scrap reason::ScrapReasonID
+  resolution: NEW
+  category: key_overlap
+  evidence:
+  - ScrapReason.ScrapReasonID is the primary key of a manufacturing failure-reason
+    lookup that the vault does not model.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: inventory transaction::TransactionID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - TransactionHistory.TransactionID identifies product inventory transactions. The
+    vault has no transaction hub.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: product review::ProductReviewID
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - ProductReview.ProductReviewID is the primary key of customer product reviews.
+    The vault does not model reviews. The reviewer's email and name columns are attributes,
+    not a key into hub_business_entity.
+  confidence: 0.93
+  ratification_status: accepted
+- concept: illustration::IllustrationID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - Illustration.IllustrationID is the primary key of bicycle assembly diagrams. The
+    vault does not model them.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: product description::ProductDescriptionID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - ProductDescription.ProductDescriptionID is the primary key of product descriptions.
+    The vault does not model them.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: product photograph::ProductPhotoID
+  resolution: NEW
+  category: semantic
+  evidence:
+  - ProductPhoto.ProductPhotoID is the primary key of product images. The vault does
+    not model them.
+  confidence: 0.94
+  ratification_status: accepted
+- concept: document::DocumentNode
+  resolution: NEW
+  category: comment_grounded
+  evidence:
+  - Document.DocumentNode (hierarchyid) is the primary key of product maintenance
+    documents. The vault has no document hub. Document.Owner references Employee.BusinessEntityID,
+    which is a relationship to hub_business_entity, not the same concept.
+  confidence: 0.92
+  ratification_status: accepted
+- concept: document::Title
+  resolution: NEW
+  category: semantic
+  evidence:
+  - Document.Title is the title of a product maintenance document. No existing hub
+    models documents.
+  confidence: 0.9
+  ratification_status: accepted

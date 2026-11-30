@@ -41,8 +41,10 @@ from vault_agent.rules.dv2_rules import (
     resolve_link_relation,
     role_bk_column,
     role_names_column,
+    stage_model_name,
     translation_key,
 )
+from vault_agent.rules.naming import NamingProfile
 from vault_agent.state import (
     DVModel,
     FlagKind,
@@ -1444,7 +1446,9 @@ def link_binding_evidence_flags(state: VaultAgentState) -> list[PipelineFlag]:
     return flags
 
 
-def link_key_gap_flags(state: VaultAgentState) -> list[PipelineFlag]:
+def link_key_gap_flags(
+    state: VaultAgentState, refused: dict[str, list[tuple[str, list[str]]]] | None = None
+) -> list[PipelineFlag]:
     """WP136 (C64): one disclosure per new link that no relation offers while exactly one is a
     key short of offering it — which relation, which hub, and the column named like its key.
 
@@ -1458,7 +1462,17 @@ def link_key_gap_flags(state: VaultAgentState) -> list[PipelineFlag]:
     Told only when it is unambiguous: among the relations that offer the most of the link's
     participations, exactly one carries, for every hub it does not offer, a column that is a
     name candidate (WP99's tier) for the single-column primary key of a table that hub is
-    built from. A composite or multi-source hub has no such key; a tie tells nothing."""
+    built from. A composite or multi-source hub has no such key; a tie tells nothing.
+
+    C86: a link named like its table never came here — the name rule resolves its relation, the
+    binding is then refused for the key column of a hub the table declares no key into (WP73),
+    and the review said what the stage lacks but not what would supply it. ``refused`` is the
+    staging result's record of those refusals (stage name → relation and the key columns it
+    lacks). Such a link is told the same disclosure where it would be true: the stage was
+    refused once, for the relation the link resolves to; every hub that relation does not offer
+    has its name candidate; and every column the refusal names is the key of one of those hubs —
+    so that the key, once declared or accepted, lets the binding stand (replayed on the stored
+    chain of 2026-11-27 for both ways)."""
     if not state.source_schemas or state.dv_model is None:
         return []
     declared = {normalize_identifier(t.table): t for t in state.source_schemas}
@@ -1506,6 +1520,7 @@ def link_key_gap_flags(state: VaultAgentState) -> list[PipelineFlag]:
             ]
         return found
 
+    refusals = refused or {}
     flags: list[PipelineFlag] = []
     for link in state.dv_model.links:
         if link.name in existing or any(ref.hub not in hubs for ref in link.hub_refs):
@@ -1515,11 +1530,20 @@ def link_key_gap_flags(state: VaultAgentState) -> list[PipelineFlag]:
             carried_bindings=state.carried_bindings, carried_schemas=state.carried_schemas,
             naming=state.naming,
         )
-        if relation is not None or grund != "none":
-            continue
         wanted: dict[str, int] = {}
         for ref in link.hub_refs:
             wanted[ref.hub] = wanted.get(ref.hub, 0) + 1
+        if relation is not None:
+            flag = _refused_key_gap(link, relation, wanted, hubs, refusals, candidates,
+                                    lambda table: link_relation_offer(
+                                        table, state.dv_model,
+                                        lambda fk, _t=table: resolve(_t, fk), expand),
+                                    state.naming)
+            if flag is not None:
+                flags.append(flag)
+            continue
+        if grund != "none":
+            continue
         partial: list[tuple[int, SourceTable, list[str]]] = []
         for table in keyed:
             offer = link_relation_offer(
@@ -1562,6 +1586,54 @@ def link_key_gap_flags(state: VaultAgentState) -> list[PipelineFlag]:
             reason=table.table,
         ))
     return flags
+
+
+def _refused_key_gap(
+    link: Any,
+    relation: SourceTable,
+    wanted: dict[str, int],
+    hubs: dict[str, Hub],
+    refusals: dict[str, list[tuple[str, list[str]]]],
+    candidates: Any,
+    offer_of: Any,
+    naming: NamingProfile,
+) -> PipelineFlag | None:
+    """C86: the missing-key disclosure for a link whose relation resolved and whose binding to
+    it was refused — or ``None`` where it would promise more than the key supplies."""
+    refusal = refusals.get(stage_model_name(link.name, naming), [])
+    if len(refusal) != 1:
+        return None
+    table_name, columns = refusal[0]
+    if normalize_identifier(table_name) != normalize_identifier(relation.table):
+        return None
+    offer = offer_of(relation)
+    missing = [hub for hub, n in wanted.items() if offer.get(hub, 0) < n]
+    named = {hub: candidates(relation, hubs[hub]) for hub in missing}
+    if not missing or not all(named.values()):
+        return None
+    keys = {column for hub in missing for column in hub_key_columns(hubs[hub])}
+    if not columns or not {normalize_identifier(c) for c in columns} <= keys:
+        return None
+    offered = [hub for hub in wanted if hub not in missing]
+    hints = "; ".join(
+        f"{relation.table}.{column} is named like {key}"
+        for hub in missing for column, key in named[hub]
+    )
+    return PipelineFlag(
+        agent="link_proposer",
+        message=(
+            f"link {link.name} takes {', '.join(missing)}, and {relation.table} — the relation "
+            f"its stage was bound to and refused for {', '.join(columns)} — offers its other "
+            f"participations ({', '.join(offered)}) but declares no foreign key into "
+            f"{', '.join(missing)} ({hints}). If that column is the key, declare the foreign key "
+            f"in the source schema, or run `vault-agent infer-keys` and accept the inferred key "
+            f"at the resolution checkpoint — the link then reads {relation.table}. Until then "
+            f"its stage reads an inferred relation"
+        ),
+        kind=FlagKind.LINK_KEY_MISSING,
+        asset=link.name,
+        reason=relation.table,
+    )
 
 
 def link_binding_reasons(state: VaultAgentState) -> dict[str, str]:

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { deriveStrip, deriveUsage, elapsedSeconds, formatDuration, formatTokens } from "../derive";
+import { atWork, worker, deriveStrip, deriveUsage, elapsedSeconds, formatDuration, formatTokens } from "../derive";
 import type { GraphNode, ProjectCheck, Run, TraceEvent } from "../types";
 import { StatusStrip } from "../components/StatusStrip";
 import { Button, Dot, ErrorNote, KV, Pill, Section } from "../components/ui";
@@ -16,6 +16,8 @@ export function RunPerspective({ run, events, nodes, onReview, onCancel, onConti
     return () => clearInterval(t);
   }, [run.status]);
   const strip = deriveStrip(nodes, events, run.status);
+  const noticed = run.terminal ?? [];
+  const fromTerminal = run.terminal_commands ?? [];
   const usage = deriveUsage(events);
   const seconds = elapsedSeconds(run.started, run.finished, now);
 
@@ -24,7 +26,15 @@ export function RunPerspective({ run, events, nodes, onReview, onCancel, onConti
       <Section title="Pipeline" aside={<span className="flex items-center gap-2 text-sm"><Dot status={run.status} pulse /><span>{run.status}</span></span>}>
         <StatusStrip strip={strip} />
         <p className="mt-2 text-xs text-ink-faint">Derived from the run's trace: a node is done once a later node's call appears; dashed nodes make no model calls of their own and are inferred.</p>
-        {run.status === "paused" ? (
+        {/* C85: a terminal's `resume` works on the thread — its state is half-way and no checkpoint;
+            nothing that would put a second process on it is offered. */}
+        {run.answering ? (
+          <p role="status" className="mt-3 text-xs text-warn">
+            {worker(run.answering).replace(/^a/, "A")} is at work on this run {atWork(run.answering)}.
+            The workbench offers no decision until that process reaches the next checkpoint or the end; this page asks the run folder again every few seconds.
+          </p>
+        ) : null}
+        {run.status === "paused" && !run.answering ? (
           <div className="mt-3 flex items-center gap-3">
             <Button onClick={onReview}>Open the checkpoint</Button>
             <span className="text-xs text-ink-faint">the run waits for the human decision</span>
@@ -36,7 +46,7 @@ export function RunPerspective({ run, events, nodes, onReview, onCancel, onConti
             <span className="text-xs text-ink-faint">the work so far stays checkpointed; the run can be continued or discarded afterwards</span>
           </div>
         ) : null}
-        {run.status === "interrupted" || run.status === "crashed" ? (
+        {(run.status === "interrupted" || run.status === "crashed") && !run.answering ? (
           <div className="mt-3 flex items-center gap-3">
             <Button onClick={onContinue} disabled={busy}>Continue the run</Button>
             <Button kind="danger" onClick={onDiscard} disabled={busy}>Discard the run</Button>
@@ -71,6 +81,18 @@ export function RunPerspective({ run, events, nodes, onReview, onCancel, onConti
       <Section title="CLI equivalents">
         <p className="mb-2 text-xs text-ink-faint">Every action taken here is recorded as the command the terminal would run — a run driven from the workbench is replayable.</p>
         <pre className="overflow-auto rounded-md bg-pane-2 p-3 font-mono text-xs leading-5 whitespace-pre-wrap">{run.cli_equivalents.join("\n")}</pre>
+        {/* C82: a run answered in a terminal. `resume` records its own command in a workbench's
+            folder (`terminal_commands`); a notice without one comes from a version that did not. */}
+        {noticed.length > 0 || fromTerminal.length > 0 ? (
+          <p role="note" className={`mt-2 text-xs ${fromTerminal.length > 0 ? "text-ink-dim" : "text-warn"}`}>
+            This run was answered in a terminal
+            {fromTerminal.length > 0
+              ? `: ${fromTerminal.length} of the commands above ran there (${fromTerminal.map((t) => t.at).join("; ")})`
+              : ""}
+            {noticed.length > 0 ? ` — ${noticed.map((t) => `${t.status}, noticed ${t.noticed}`).join("; ")}` : ""}
+            {fromTerminal.length > 0 ? "." : " — its command is not recorded here, the list above ends before it."}
+          </p>
+        ) : null}
         {run.checkpoints && run.checkpoints.length > 0 ? (
           <ul className="mt-2 space-y-1.5 text-xs text-ink-dim">
             {run.checkpoints.map((c, i) => <li key={i} className="flex items-center gap-2"><Pill tone={c.phase === "resolution" ? "info" : "warn"}>{c.phase}</Pill><span className="font-mono">{c.command.length > 90 ? c.command.slice(0, 90) + "…" : c.command}</span></li>)}

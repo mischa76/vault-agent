@@ -1,0 +1,74 @@
+spec-version: 1.0.0
+name: BusinessEntityContact
+namespace: source
+dataAssetResourceName: datastore://source/BusinessEntityContact
+doc: Staging asset for the source BusinessEntityContact table, which links a business
+  entity to a person acting as a contact, qualified by a contact type. The contract
+  enforces the declared schema and key/not-null rules; ownership and agreement are
+  to be settled at the human review checkpoint.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: BusinessEntityID
+  description: Identifier of the business entity (e.g. a store or vendor) that the
+    contact relates to. References BusinessEntity.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: PersonID
+  description: Identifier of the person who is the contact for the business entity.
+    References Person.BusinessEntityID.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: integer
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ContactTypeID
+  description: Identifier of the type/role of the contact. References ContactType.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: rowguid
+  description: Globally unique row identifier (GUID) assigned by the source system.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the source row was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import json
 import shlex
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -27,6 +28,7 @@ from vault_agent.existing_model import (
     load_carried_bindings,
     load_declined_bridges,
     load_existing_catalogue,
+    load_existing_delivery_tracking,
     load_existing_model,
     load_existing_naming,
 )
@@ -49,7 +51,10 @@ from vault_agent.ui.projects import ProjectError, ProjectNotFoundError, ProjectS
 TERMINAL = {"finished", "failed", "discarded"}
 # A thread with work in it and nothing running: the CLI's crash path continues or discards it.
 CONTINUABLE = {"interrupted", "crashed"}
-STATE_FILE = "state.json"  # a finished run's state, beside its trace (WP69 §2.3)
+# C82: the statuses in which a terminal's `resume` finds something to do — the record of such
+# a run is compared with its folder on every read.
+FOLLOWED = {"paused"} | CONTINUABLE
+STATE_FILE = cli.FINAL_STATE_FILE  # a finished run's state, beside its trace (WP69 §2.3)
 
 
 # The answers `resume --resolve` takes beside a construct name (cli._parse_resolve).
@@ -110,7 +115,11 @@ def _pending_bridges(state: VaultAgentState) -> list[dict[str, Any]]:
     """The proposed bridge paths still unanswered (WP115) — decisions, declined unless answered.
     WP144: each with the group it belongs to (one decision per link pair and shared hub); a path
     of the operator's own shape has no pair."""
-    from vault_agent.agents.business_vault_generator import bridge_group, bridge_group_parts
+    from vault_agent.agents.business_vault_generator import (
+        bridge_group,
+        bridge_group_parts,
+        bridge_role_note,
+    )
 
     out = []
     for p in state.bridge_proposals:
@@ -121,6 +130,8 @@ def _pending_bridges(state: VaultAgentState) -> list[dict[str, Any]]:
             "path": p.path, "requirement_ids": list(p.requirement_ids),
             "evidence": list(p.evidence), "group": bridge_group(p.path),
             "links": [parts[0], parts[1]] if parts else [], "hub": parts[2] if parts else None,
+            # C92 (b): where the path enters a hub by one role and leaves it by another
+            "role_change": bridge_role_note(p.path, state.dv_model),
         })
     return out
 
@@ -137,8 +148,41 @@ class RunConflictError(RuntimeError):
     """A second run while one is active: the checkpointer is single-slot per process here."""
 
 
+class RunAnsweringError(RunConflictError):
+    """C85: a terminal's `resume` is at work on the run's thread — or, since C87 sets the mark
+    for a workbench's work as well, another workbench's process. The run takes no decision, no
+    continue and no delete here until that process reaches the next checkpoint or the end; the
+    refusal carries the pointer's mark — since when, which process, which machine, who."""
+
+    def __init__(self, run_id: str, answering: dict[str, Any]) -> None:
+        who = ("another workbench" if answering.get("by") == cli.BY_WORKBENCH
+               else "a terminal's `vault-agent resume`")
+        super().__init__(
+            f"{who} is at work on run {run_id!r} (process "
+            f"{answering['pid']} on {answering['host']}, since {answering['since']}); the "
+            f"workbench takes no decision, continue or delete for it until that process "
+            f"reaches the next checkpoint or the end"
+        )
+        self.run_id = run_id
+        self.answering = answering
+
+
 def _owner_spec(asset: str, owner: str) -> str:
     return f"{asset}={owner}"
+
+
+def _mappings_command(out_dir: Path) -> str:
+    """C78: the command that ratifies the run's edited `mappings.review.yml`. A business key
+    that is a column of several source tables needs a `sources:` list there (WP10 §2.4); the
+    CLI's pause report points to the same file, and the Review page has no field for it."""
+    return shlex.join([
+        "vault-agent", "resume", "--out", str(out_dir),
+        "--mappings", str(out_dir / "mappings.review.yml"),
+    ])
+
+
+# C82: one writer for the record — the workbench's threads and a terminal's `resume` alike.
+_write_record = cli._write_record
 
 
 class RunManager:
@@ -149,11 +193,21 @@ class RunManager:
         self._active: str | None = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._states: dict[str, VaultAgentState] = {}
+        # C82: what the checkpoint database looked like when a paused run's state was read, and
+        # the runs this process is itself taking out of `paused` (not to be "followed").
+        self._signatures: dict[str, tuple[tuple[int, int] | None, ...]] = {}
+        self._leaving: set[str] = set()
+        # The API's plain routes run in a thread pool: two reads of one paused run at the same
+        # moment (the page asks for the run and for its project) take the change over once.
+        self._following = threading.Lock()
         self._reconcile()
 
     def _reconcile(self) -> None:
         """Runs a gone server left at ``running`` (WP69 §2.4): with a thread and a checkpoint
-        database they become ``interrupted`` and continuable, without one ``failed``."""
+        database they become ``interrupted`` and continuable, without one ``failed``. C88: the
+        folder is read first — a terminal's `resume` may have taken the run up since the server
+        went down, and a run it finalised (no pointer, the final state beside the trace) is
+        ``finished``, not a thread to continue."""
         for meta_path in sorted(self.store.root.glob("*/runs/*/run.json")):
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             if meta.get("status") != "running":
@@ -161,17 +215,29 @@ class RunManager:
             out_dir = meta_path.parent  # WP92: the file's own folder, never the recorded path
             thread_id = meta.get("thread_id")
             stamp = datetime.now(UTC).isoformat(timespec="seconds")
+            final = cli._checkpoint_dir(out_dir) / STATE_FILE
+            if final.is_file() and not cli._pending_path(out_dir).exists():
+                written = datetime.fromtimestamp(final.stat().st_mtime, UTC)
+                meta.update(
+                    status="finished", error=None, finished=written.isoformat(timespec="seconds"),
+                    terminal=meta.get("terminal", []) + [{"noticed": stamp, "status": "finished"}],
+                )
+                _write_record(meta_path, meta)
+                continue
             if thread_id and Path(cli._checkpoint_db(out_dir)).exists():
                 error = "the server stopped while the run was running"
+                # The models the run was started with travel with the pointer (WP113); they
+                # were dropped here until 2026-11-28, and the continue ran on the defaults.
                 cli._write_pending(out_dir, thread_id, self._input_doc(meta),
-                                   phase=cli.PENDING_CRASHED, error=error)
+                                   phase=cli.PENDING_CRASHED, error=error,
+                                   llm=cli._pending_llm(meta))
                 meta.update(status="interrupted", error=error, finished=stamp,
                             cli_equivalents=meta.get("cli_equivalents", [])
                             + [self._continue_equivalent(out_dir)])
             else:
                 meta.update(status="failed", finished=stamp,
                             error="the server stopped before the run was checkpointed")
-            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+            _write_record(meta_path, meta)
 
     def _input_doc(self, meta: dict[str, Any]) -> Path:
         try:
@@ -188,7 +254,7 @@ class RunManager:
         project_id, _, stamp = run_id.partition(":")
         return self.store.run_dir(project_id, stamp) / "run.json"
 
-    def read(self, run_id: str) -> dict[str, Any]:
+    def _load(self, run_id: str) -> dict[str, Any]:
         """The run's ``run.json`` — with ``out_dir`` as the store locates the run *now* (WP92
         §2.1): the file keeps the path recorded at start as a record, but a root that was moved,
         copied or opened from another working directory would otherwise point at a folder that
@@ -200,10 +266,120 @@ class RunManager:
         meta["out_dir"] = str(path.parent)
         return meta
 
+    def read(self, run_id: str) -> dict[str, Any]:
+        """The run's record as the run folder has it now: a run a terminal's `resume` can act
+        on — paused, or crashed or interrupted and so continuable — is compared with its folder
+        first (C82)."""
+        meta = self._load(run_id)
+        if meta.get("status") in FOLLOWED and run_id not in self._leaving:
+            with self._following:
+                meta = self._load(run_id)  # another reader may have taken it over meanwhile
+                if meta.get("status") in FOLLOWED:
+                    meta = self._follow(run_id, meta)
+        # C85: who is at work on the thread, as the pointer says it now — read each time and
+        # never written into the record.
+        meta["answering"] = self._answering(meta)
+        return meta
+
+    @staticmethod
+    def _answering(meta: dict[str, Any]) -> dict[str, Any] | None:
+        """C85: the mark another process holds on this run's pointer while it works — a
+        terminal's `resume`, or another workbench — or ``None``: no pointer, another run's, no
+        mark, a mark whose process is gone (that run is interrupted: `_follow`), or this
+        process's own (C87: set while its answer or continue works, when the record says
+        `running`; met on a run at rest it keeps nobody out)."""
+        if meta.get("status") not in FOLLOWED:
+            return None
+        try:
+            pending = cli._read_pending(Path(meta["out_dir"]))
+        except (OSError, ValueError):
+            return None
+        if pending is None or pending["thread_id"] != meta.get("thread_id"):
+            return None
+        mark = cli._answering(pending)
+        if mark is None or cli._own_mark(mark, cli.BY_WORKBENCH) or cli._answerer_gone(mark):
+            return None
+        return mark
+
+    @staticmethod
+    def _unless_answered(run_id: str, meta: dict[str, Any]) -> None:
+        """C85: refuse what would put a second process on the thread a terminal works on."""
+        if meta.get("answering"):
+            raise RunAnsweringError(run_id, meta["answering"])
+
+    def _follow(self, run_id: str, meta: dict[str, Any]) -> dict[str, Any]:
+        """C82: a paused run may have been answered by `vault-agent resume` in a terminal, and a
+        crashed or interrupted one continued or discarded there; the terminal writes the run
+        folder, not this record's status. What the folder says is taken over: the pending pointer
+        gone and the final state kept beside the trace — finalised; gone without it — discarded;
+        for a paused run a pointer in the crashed phase — crashed, continuable as the workbench's
+        own crash is; for a crashed or interrupted run a pointer waiting at a checkpoint —
+        paused. A pointer that says what the record says leaves it alone (`state` re-reads the
+        checkpoint when its database changed). C85: a pointer marked as being answered by a
+        process that is gone — a `resume` stopped at work — is an interrupted run, continuable
+        or discardable as the workbench's own; while the process lives the record stays as it
+        is and `read` says who is at work. The record says that the change was noticed, and
+        when (`terminal`); the command is the terminal's to record (`terminal_commands`, written
+        by `resume` itself — `cli._record_terminal_resume`)."""
+        out_dir = Path(meta["out_dir"])
+        try:
+            pending = cli._read_pending(out_dir)
+        except (OSError, ValueError):
+            return meta  # an unusable pointer is `resume`'s to report, not a status
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        fields: dict[str, Any]
+        if pending is None:
+            final = cli._checkpoint_dir(out_dir) / STATE_FILE
+            if final.is_file():
+                written = datetime.fromtimestamp(final.stat().st_mtime, UTC)
+                status = "finished"
+                fields = {"finished": written.isoformat(timespec="seconds"), "error": None}
+            else:
+                status, fields = "discarded", {"finished": now}
+        elif pending["thread_id"] != meta.get("thread_id"):
+            return meta  # another run's pointer: nothing this record can say
+        elif cli._pending_phase(pending) == cli.PENDING_CRASHED:
+            if meta.get("status") != "paused":
+                return meta  # recorded as crashed or interrupted, and still waiting to continue
+            status = "crashed"
+            fields = {
+                "finished": now, "error": pending.get("error", "unknown error"),
+                "cli_equivalents": meta.get("cli_equivalents", [])
+                + [self._continue_equivalent(out_dir)],
+            }
+        elif (mark := cli._answering(pending)) is not None:
+            if not cli._answerer_gone(mark) or meta.get("status") != "paused":
+                return meta  # at work in a terminal, or already recorded as interrupted
+            status = "interrupted"
+            fields = {
+                "finished": now,
+                "error": f"the terminal's resume (process {mark['pid']}, started {mark['since']}) "
+                         f"ended before the run reached its next checkpoint",
+                "cli_equivalents": meta.get("cli_equivalents", [])
+                + [self._continue_equivalent(out_dir)],
+            }
+        elif meta.get("status") == "paused":
+            return meta
+        else:  # continued in a terminal and waiting at a checkpoint
+            status, fields = "paused", {"finished": None, "error": None}
+        self._states.pop(run_id, None)
+        self._signatures.pop(run_id, None)
+        return self._update(
+            run_id, status=status,
+            terminal=meta.get("terminal", []) + [{"noticed": now, "status": status}], **fields,
+        )
+
+    def follow_project(self, project_id: str) -> None:
+        """C82: the project's paused and continuable runs compared with their folders, before
+        they are listed."""
+        for summary in self.store.runs(project_id):
+            if summary.get("status") in FOLLOWED and summary.get("id"):
+                self.read(str(summary["id"]))
+
     def _update(self, run_id: str, **fields: Any) -> dict[str, Any]:
-        data = self.read(run_id)
+        data = self._load(run_id)
         data.update(fields)
-        self._meta_path(run_id).write_text(json.dumps(data, indent=2), encoding="utf-8")
+        _write_record(self._meta_path(run_id), data)
         return data
 
     def out_dir(self, run_id: str) -> Path:
@@ -227,6 +403,7 @@ class RunManager:
         target_platform: TargetPlatform | None = None,
         llm: LLMOptions | None = None,
         naming: NamingProfile | None = None,
+        track_deliveries: bool | None = None,
     ) -> dict[str, Any]:
         business_vault = business_vault or BusinessVaultOptions()
         if self._active and self.read(self._active)["status"] == "running":
@@ -265,6 +442,14 @@ class RunManager:
                     f"the naming profile differs from the one run {existing_run!r} was generated "
                     f"with; an extension keeps its vault's names"
                 )
+        # C59 (ADR-0022): delivery tracking — the start's word, else the project's pin, else the
+        # choice of the run being extended (the CLI's rule for `--existing`).
+        tracking = track_deliveries
+        if tracking is None:
+            tracking = bool(project_settings.track_deliveries) or (
+                existing_dir is not None and load_existing_delivery_tracking(existing_dir)
+            )
+        business_vault = business_vault.model_copy(update={"track_deliveries": tracking})
         equivalent = ["vault-agent", "run", str(input_doc), "--out", str(out_dir)]
         if schema_path:
             equivalent += ["--source-schema", str(schema_path)]
@@ -290,6 +475,10 @@ class RunManager:
                 "--as-of-end", str(business_vault.as_of_end),
                 "--as-of-grain", business_vault.as_of_grain,
             ]
+        if business_vault.track_deliveries:  # C59
+            equivalent.append("--track-deliveries")
+        elif track_deliveries is False:  # said at the start; the CLI would adopt a vault's
+            equivalent.append("--no-track-deliveries")
         meta = {
             "id": run_id,
             "project": project_id,
@@ -309,7 +498,7 @@ class RunManager:
             "error": None,
             "cli_equivalents": [shlex.join(equivalent)],
         }
-        (out_dir / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        _write_record(out_dir / "run.json", meta)
         self._active = run_id
         self._tasks[run_id] = asyncio.create_task(
             self._run(run_id, input_doc, out_dir, schema_path, existing_dir, thread_id,
@@ -386,11 +575,15 @@ class RunManager:
         meta = self.read(run_id)
         if meta["status"] not in CONTINUABLE or not meta["thread_id"]:
             raise ProjectError(f"run {run_id!r} is {meta['status']}, not interrupted or crashed")
+        self._unless_answered(run_id, meta)  # C85: a terminal is continuing it
         other = self._active if self._active and self._active != run_id else None
         if other and self.read(other)["status"] == "running":
             raise RunConflictError(f"run {self._active!r} is still running")
         out_dir, thread_id = Path(meta["out_dir"]), meta["thread_id"]
         self._update(run_id, status="running", error=None)
+        # C87: the pointer says that this process works on the thread — a terminal's `resume`
+        # reads it. Set once the record says `running`, so no read here takes it for another's.
+        cli._mark_answering(out_dir, by=cli.BY_WORKBENCH)
         self._states.pop(run_id, None)
         self._active = run_id
         input_doc = self._input_doc(meta)
@@ -421,6 +614,7 @@ class RunManager:
         self._states[run_id] = state
         if paused:
             cli._write_pending(out_dir, thread_id, input_doc, llm=self._llm(run_id))
+            self._signatures[run_id] = cli._checkpoint_signature(out_dir)  # C82
             self._update(run_id, status="paused")
         else:
             cli._clear_pending(out_dir)
@@ -435,6 +629,9 @@ class RunManager:
 
     def _fail(self, run_id: str, exc: Exception) -> None:
         out_dir = self.out_dir(run_id)
+        # C87: a crash's pointer is written anew and carries no mark; a failure before the
+        # graph ran leaves the pointer as it was — without this process's mark again.
+        cli._unmark_answering(out_dir, by=cli.BY_WORKBENCH)
         try:
             pending = cli._read_pending(out_dir)
         except ValueError:
@@ -448,13 +645,23 @@ class RunManager:
 
     # ----- state -----------------------------------------------------------------------------
     async def state(self, run_id: str) -> VaultAgentState:
+        meta = self.read(run_id)  # C82: first what the folder says, then what is remembered
+        if meta["status"] == "paused" and meta["thread_id"]:
+            # A paused run's state is the checkpoint's. The one held here is good while the
+            # database is as it was when it was read; a terminal's `resume` changes it.
+            out_dir = Path(meta["out_dir"])
+            signature = cli._checkpoint_signature(out_dir)
+            if run_id in self._states and self._signatures.get(run_id) == signature:
+                return self._states[run_id]
+            state = await cli._paused_state(out_dir, meta["thread_id"])
+            self._states[run_id] = state
+            # The signature from before the read: a write that lands during it leaves this
+            # one stale and the next call reads again. Reading does not change the files
+            # (measured 2026-11-27: database and no write-ahead log, before and after).
+            self._signatures[run_id] = signature
+            return state
         if run_id in self._states:
             return self._states[run_id]
-        meta = self.read(run_id)
-        if meta["status"] == "paused" and meta["thread_id"]:
-            state = await cli._paused_state(Path(meta["out_dir"]), meta["thread_id"])
-            self._states[run_id] = state
-            return state
         persisted = cli._checkpoint_dir(Path(meta["out_dir"])) / STATE_FILE
         if meta["status"] == "finished" and persisted.is_file():
             state = VaultAgentState.model_validate_json(persisted.read_text(encoding="utf-8"))
@@ -468,6 +675,9 @@ class RunManager:
         meta = self.read(run_id)
         if meta["status"] != "paused":
             raise ProjectError(f"run {run_id!r} is {meta['status']}, not paused")
+        # C85: while a terminal works on the thread its state is half-way — the decision
+        # applied, the model not built — and is no checkpoint.
+        self._unless_answered(run_id, meta)
         state = await self.state(run_id)
         queue = assemble_review_queue(state)
         unresolved = sorted(cli._multi_source_unresolved(state))
@@ -488,9 +698,14 @@ class RunManager:
             "bindings": [] if at_resolution else pending_stage_bindings(state),
             # WP115: the proposed bridge paths — decisions, declined unless answered.
             "bridges": [] if at_resolution else _pending_bridges(state),
+            # C78: mapping concepts keyed in two or more source tables. No field of the page
+            # answers one; `mappings_command` is the command that does.
             "unresolved": [
                 {"concept": c, "evidence": cli._unresolved_evidence(state, c)} for c in unresolved
             ],
+            "mappings_command": (
+                _mappings_command(Path(meta["out_dir"])) if unresolved else None
+            ),
         }
 
     # ----- decide ----------------------------------------------------------------------------
@@ -514,11 +729,16 @@ class RunManager:
         allowed = {"paused"} | (CONTINUABLE if discard else set())
         if meta["status"] not in allowed or not meta["thread_id"]:
             raise ProjectError(f"run {run_id!r} is {meta['status']}, not paused")
+        self._unless_answered(run_id, meta)  # C85: no second answer, and no discard under it
         out_dir, thread_id = Path(meta["out_dir"]), meta["thread_id"]
         equivalent = ["vault-agent", "resume", "--out", str(out_dir)]
         if discard:
             equivalent.append("--discard")
-            await cli._discard_pending(out_dir, thread_id)
+            self._leaving.add(run_id)  # C82: this discard is the workbench's, not a terminal's
+            try:
+                await cli._discard_pending(out_dir, thread_id)
+            finally:
+                self._leaving.discard(run_id)
             self._states.pop(run_id, None)
             return self._update(
                 run_id, status="discarded",
@@ -576,6 +796,7 @@ class RunManager:
             cli_equivalents=meta["cli_equivalents"] + [command],
             checkpoints=meta.get("checkpoints", []) + [{"phase": phase, "command": command}],
         )
+        cli._mark_answering(out_dir, by=cli.BY_WORKBENCH)  # C87: as in `continue_`
         self._states.pop(run_id, None)
         self._active = run_id
         input_doc = self.store.input_path(meta["project"], meta["requirements"])
@@ -594,6 +815,11 @@ class RunManager:
                 out_dir, thread_id, decision, input_doc=input_doc
             )
             self._finish(run_id, state, paused, input_doc, thread_id)
+        except asyncio.CancelledError:
+            # C87: a cancelled answer is an interrupted thread, as a cancelled run is. Until
+            # 2026-11-28 it was left at `running` for as long as the server lived.
+            self._interrupt(run_id, out_dir, thread_id, input_doc)
+            raise
         except Exception as exc:
             self._fail(run_id, exc)
 
@@ -610,6 +836,7 @@ class RunManager:
         meta = self.read(run_id)
         if meta["status"] == "running":
             raise RunConflictError(f"run {run_id!r} is running; cancel it first")
+        self._unless_answered(run_id, meta)  # C85: the folder is a working terminal's
         if meta["status"] == "paused":
             raise RunConflictError(f"run {run_id!r} is paused; decide or discard it first")
         extenders = self.store.extenders_of(run_id)

@@ -60,7 +60,9 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
 
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-  async function act(action: () => Promise<{ command: string; note: string; file: ProjectFile }>) {
+  // C50: a name a run has read is refused before the database is read; the API's free name goes
+  // into the name field (`rename`), so the next press writes there.
+  async function act(action: () => Promise<{ command: string; note: string; file: ProjectFile }>, rename: (name: string) => void) {
     setError(null); setResult(null); setWorking(true);
     try {
       const done = await action();
@@ -68,7 +70,11 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
       onProduced?.(done.file);
       onChanged();
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
+      if (e instanceof ApiError && e.inUse) {
+        const u = e.inUse;
+        rename(u.free_name);
+        setError(`${u.name} is kept: ${u.readers.length === 1 ? "run" : "runs"} ${u.readers.join(", ")} read it. Nothing was read or written — the name field now holds ${u.free_name}, which is free; press again to write there.`);
+      } else setError(e instanceof ApiError ? e.detail : String(e));
     } finally {
       setWorking(false);
     }
@@ -79,7 +85,7 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
       const r = await api.readCatalogue(projectId, { schemas, views, name: catalogueFile });
       const s = r.summary;
       return { command: r.command, file: r.file, note: `${r.file.name}: ${s.tables} tables, ${s.columns} columns, ${s.foreign_keys} foreign keys — metadata only` };
-    });
+    }, setCatalogueName);
   }
 
   function makeProfile() {
@@ -94,7 +100,7 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
       const s = r.summary;
       const refused = r.refused.length ? `; refused by the database: ${r.refused.join("; ")}` : "";
       return { command: r.command, file: r.file, note: `${r.file.name}: ${s.tables} tables, ${s.columns} columns, ${s.rows} rows counted${refused}` };
-    });
+    }, setProfileName);
   }
 
   function inferKeys() {
@@ -104,7 +110,7 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
       const s = r.summary;
       const refused = r.refused.length ? `; left out: ${r.refused.join("; ")}` : "";
       return { command: r.command, file: r.file, note: `${r.file.name}: ${s.tables_read} of ${s.tables} tables read, ${s.unique} inferred unique keys, ${s.foreign} inferred foreign keys — inferences, not declarations: the resolution checkpoint asks about each${refused}` };
-    });
+    }, setKeysName);
   }
 
   const tone = view?.state === "ok" ? "ok" : view?.state === "unset" ? "line" : "warn";
@@ -137,7 +143,7 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
             <input aria-label="catalogue file name" value={catalogueFile} onChange={(e) => setCatalogueName(e.target.value)}
               className="w-64 rounded-md border border-line bg-pane-2 px-2 py-1 font-mono text-xs" />
             <Button kind="add" onClick={readCatalogue} disabled={busy || working || schemas.length === 0 || !catalogueFile.trim()}>read catalogue</Button>
-            <span className="text-xs text-ink-faint">metadata only — becomes a schema input; a file of the same name is replaced</span>
+            <span className="text-xs text-ink-faint">metadata only — becomes a schema input; a file of the same name is replaced, unless a run has read it</span>
           </div>
           <details>
             <summary className="cursor-pointer text-xs text-ink-faint">profile — reads rows; tables {chosenTables.length ? chosenTables.length : "all"}, checks {checks.join(", ") || "none"}</summary>
@@ -172,7 +178,7 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
                 <input aria-label="profile file name" value={profileFile} onChange={(e) => setProfileName(e.target.value)}
                   className="w-64 rounded-md border border-line bg-pane-2 px-2 py-1 font-mono text-xs" />
                 <Button kind="add" onClick={makeProfile} disabled={busy || working || schemas.length === 0 || !profileFile.trim()}>make profile</Button>
-                <span className="text-xs text-ink-faint">counts over all rows; becomes a profiling input; a file of the same name is replaced</span>
+                <span className="text-xs text-ink-faint">counts over all rows; becomes a profiling input; a file of the same name is replaced, unless a run has read it</span>
               </div>
             </div>
           </details>
@@ -188,7 +194,7 @@ export function SourceSection({ projectId, files = [], onChanged, onProduced, bu
                 <input aria-label="inferred file name" value={keysFile} onChange={(e) => setKeysName(e.target.value)}
                   className="w-64 rounded-md border border-line bg-pane-2 px-2 py-1 font-mono text-xs" />
                 <Button kind="add" onClick={inferKeys} disabled={busy || working || !keysSource || !keysFile.trim()}>infer keys</Button>
-                <span className="text-xs text-ink-faint">{schemaFiles.length ? "counts over all rows; becomes a schema input; a file of the same name is replaced" : "read the catalogue or attach a schema first"}</span>
+                <span className="text-xs text-ink-faint">{schemaFiles.length ? "counts over all rows; becomes a schema input; a file of the same name is replaced, unless a run has read it" : "read the catalogue or attach a schema first"}</span>
               </div>
             </div>
           </details>

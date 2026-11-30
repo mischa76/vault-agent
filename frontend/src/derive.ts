@@ -1,6 +1,6 @@
 // Pure derivations from the API's data — the only place the frontend "computes" anything, and
 // every result is labelled as derived from the trace (WP67 §2.1). No prices here (§2.4).
-import type { GraphNode, RunStatus, TraceEvent } from "./types";
+import type { Answering, GraphNode, ProjectFile, RunStatus, TraceEvent } from "./types";
 
 export type NodeState = "pending" | "active" | "done";
 
@@ -117,6 +117,16 @@ function summarise(payload: Record<string, unknown> | null): string {
     .join(" ");
 }
 
+/** C85: who is at work on a run, in the words every perspective uses. */
+export function atWork(a: Answering): string {
+  return `since ${a.since} (process ${a.pid} on ${a.host})`;
+}
+
+/** C87: who set the mark — a terminal's `resume`, or another workbench working on the same folder. */
+export function worker(a: Answering): string {
+  return a.by === "workbench" ? "another workbench" : "a terminal's vault-agent resume";
+}
+
 export function elapsedSeconds(started: string | null, finished: string | null, now: Date): number | null {
   if (!started) return null;
   const end = finished ? new Date(finished) : now;
@@ -135,4 +145,25 @@ export function formatTokens(n: number): string {
 
 export function formatBytes(n: number): string {
   return n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} kB` : `${n} B`;
+}
+
+/** C55: what the names of a start's inputs say against each other. A file's prefix is its name up
+ *  to the first `_`, `-` or `.`; a prefix alone proves nothing (`source_schema.yml`), so a line is
+ *  written only where another file of the project carries the evidence: the chosen schema or
+ *  profile is named like another requirements document, or a file of its kind is named like the
+ *  chosen one. A hint for the reader, never a refusal. */
+export function inputNameWarnings(files: ProjectFile[], requirements: string, chosen: (string | null)[]): string[] {
+  const prefix = (name: string) => name.toLowerCase().split(/[_.-]/)[0] ?? "";
+  const wanted = prefix(requirements);
+  if (!wanted) return [];
+  const out: string[] = [];
+  for (const name of chosen) {
+    if (!name || !prefix(name) || prefix(name) === wanted) continue;
+    const kind = files.find((f) => f.name === name)?.kind;
+    const other = files.find((f) => f.kind === "requirements" && f.name !== requirements && prefix(f.name) === prefix(name));
+    const fitting = files.find((f) => f.kind === kind && f.name !== name && prefix(f.name) === wanted);
+    if (other) out.push(`${name} is named like ${other.name}, not like the selected ${requirements}`);
+    else if (fitting) out.push(`${name} is selected, while ${fitting.name} is named like ${requirements}`);
+  }
+  return out;
 }

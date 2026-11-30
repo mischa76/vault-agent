@@ -100,6 +100,7 @@ REVIEW_FLAG_ROLES: dict[str, ReviewRole] = {
     FlagKind.PIT_GENERATED: "disclosure",  # WP91: deterministic from the model (ADR-0016)
     FlagKind.BRIDGE_PROPOSED: "decision",  # WP115: a path the human ratifies (ADR-0007)
     FlagKind.BRIDGE_GENERATED: "disclosure",  # WP115: rendered along a named or ratified path
+    FlagKind.DELIVERIES_TRACKED: "disclosure",  # C59: what is tracked and what it can say
     FlagKind.REQUIREMENTS_UNREVIEWED: "decision",  # WP117: a draft nobody corrected (ADR-0019)
     FlagKind.GENERIC: "decision",  # untyped work, not provenance
 }
@@ -651,7 +652,11 @@ def rebuild_business_vault(state: VaultAgentState) -> None:
     if business.bridge_metadata:
         metadata["bridge"] = business.bridge_metadata
     state.flags.extend(business.flags)
-    state.flags.extend(bridge_proposal_flags(state.bridge_proposals))
+    state.flags.extend(bridge_proposal_flags(state.bridge_proposals, state.dv_model))
+    # C59 (ADR-0022): the last-seen views live beside the PITs and were replaced with them.
+    from vault_agent.delivery_tracking import settle_delivery_tracking
+
+    settle_delivery_tracking(state)
 
 
 def _apply_binding_decision(state: VaultAgentState, raw: Any) -> None:

@@ -1,0 +1,126 @@
+spec-version: 1.0.0
+name: TransactionHistory
+namespace: source
+dataAssetResourceName: datastore://source/TransactionHistory
+doc: Transaction history records for products, from the source TransactionHistory
+  table. Each row is one product transaction, identified by TransactionID and linked
+  to a product and a reference order and line. The contract enforces the declared
+  schema, primary key and not-null rules. No value-level semantic constraints are
+  set because the requirements state none.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: TransactionID
+  description: Identifier of the transaction. Business key of the asset.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ProductID
+  description: Identifier of the product involved in the transaction. Refers to the
+    Product asset.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ReferenceOrderID
+  description: Identifier of the order that the transaction refers to, such as a purchase,
+    sales or work order.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: integer
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ReferenceOrderLineID
+  description: Identifier of the line within the reference order that the transaction
+    refers to.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: integer
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: TransactionDate
+  description: Date and time when the transaction occurred.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: TransactionType
+  description: Code for the type of transaction. The requirements do not define the
+    allowed values, so the reviewer should confirm them.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: Quantity
+  description: Quantity of product involved in the transaction.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: integer
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ActualCost
+  description: Actual cost of the transaction. The currency and precision are not
+    specified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: number
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time when the source record was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

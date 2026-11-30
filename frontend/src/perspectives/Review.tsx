@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Checkpoint, Decision, KeyAnswer, LinkDecision, ResolutionDecision, ReviewItem, Run, StageBinding } from "../types";
 import { Button, Choice, Empty, ErrorNote, Pill, Section } from "../components/ui";
+import { atWork, worker } from "../derive";
 
-const FALLBACK_ANSWERS = ["NEW", "same_as_candidate", "unresolved"];
+// The review queue hands a mapper's unresolved concept as a `review_flag` of this group
+// (`REVIEW_FLAG_GROUPS` in the orchestrator); `tests/test_c78_…` pins the pair.
+const MAPPING_UNRESOLVED_GROUP = "mapping-unresolved";
 
 /** Decisions first, disclosures after (WP43's roles); within a role grouped by kind. */
 export function groupItems(items: ReviewItem[]): { role: ReviewItem["role"]; kinds: { kind: string; items: ReviewItem[] }[] }[] {
@@ -50,13 +53,17 @@ export function ReviewPerspective({ run, checkpoint, onDecide, busy, error }: {
   const [showDisclosures, setShowDisclosures] = useState(false);
   const groups = useMemo(() => groupItems(checkpoint?.items ?? []), [checkpoint]);
 
+  // C85: while a terminal's `resume` works on the run there is no checkpoint to show — the thread's
+  // state is half-way (the decision applied, the model not built).
+  if (run.answering) {
+    return <Section title="Checkpoint"><Empty>{worker(run.answering)} is at work on this run {atWork(run.answering)} — the next checkpoint appears here once that process reaches it</Empty></Section>;
+  }
   if (run.status !== "paused") {
     return <Section title="Checkpoint"><Empty>the run is {run.status}; the checkpoint is only open while it is paused{run.status === "interrupted" || run.status === "crashed" ? " — continue or discard it from the Run tab" : ""}</Empty></Section>;
   }
   if (!checkpoint) return <Section title="Checkpoint"><Empty>loading the review queue…</Empty></Section>;
 
   const atResolution = checkpoint.phase === "resolution";
-  const answers = checkpoint.answers?.length ? checkpoint.answers : FALLBACK_ANSWERS;
   const ownerItems = atResolution ? [] : checkpoint.items.filter((i) => i.kind === "contract_owner" && i.asset);
   const ownersFilled = ownerItems.every((i) => ownerValid(owners[i.asset!] ?? ""));
   // WP140 (C74): an inferred key is declined by the bulk answer unless a human names it (ADR-0018 §4,
@@ -97,11 +104,12 @@ export function ReviewPerspective({ run, checkpoint, onDecide, busy, error }: {
   // WP144 (C53 a): one decision per group — the link pair and the hub they share; its paths differ
   // in their ends. `bridges` holds the answer per group, `bridgePaths` the path chosen for a built one.
   const bridgeGroups = (() => { // computed per render: this sits below the early returns, where a hook may not
-    const groups = new Map<string, { key: string; links: string[]; hub: string | null; paths: string[]; requirement_ids: string[]; evidence: string[] }>();
+    const groups = new Map<string, { key: string; links: string[]; hub: string | null; paths: string[]; requirement_ids: string[]; evidence: string[]; notes: Record<string, string> }>();
     for (const b of pendingBridges) {
       const key = b.group ?? b.path;
-      const g = groups.get(key) ?? { key, links: b.links ?? [], hub: b.hub ?? null, paths: [], requirement_ids: [], evidence: b.evidence };
+      const g = groups.get(key) ?? { key, links: b.links ?? [], hub: b.hub ?? null, paths: [], requirement_ids: [], evidence: b.evidence, notes: {} };
       g.paths.push(b.path);
+      if (b.role_change) g.notes[b.path] = b.role_change; // C92 (b)
       for (const r of b.requirement_ids) if (!g.requirement_ids.includes(r)) g.requirement_ids.push(r);
       groups.set(key, g);
     }
@@ -249,20 +257,17 @@ export function ReviewPerspective({ run, checkpoint, onDecide, busy, error }: {
       ) : null}
 
       {checkpoint.unresolved.length > 0 ? (
-        <Section title="Unresolved concepts (entity resolution)">
+        <Section title="Keys in several source tables — answered in the mappings file">
+          <p className="mb-2 text-xs text-ink-faint">Each of these business keys is a column of two or more source tables. To feed its hub from several of them, give the concept a <code className="font-mono">sources:</code> list — one table and column per feed — among the proposals of <code className="font-mono">mappings.review.yml</code> in the run's folder, and ratify the file in a terminal (manual 7.6). This page has no field for a list; the <span className="font-mono">reads</span> field on the concept's review flag below takes one source.</p>
+          <p className="mb-3"><code className="font-mono text-xs break-all">{checkpoint.mappings_command ?? "vault-agent resume --out <run folder> --mappings <run folder>/mappings.review.yml"}</code></p>
           <ul className="grid gap-3 text-sm">
             {checkpoint.unresolved.map((u) => (
               <li key={u.concept} className="grid gap-1 rounded-md border border-line p-3">
-                <div className="flex items-center justify-between"><code className="font-mono">{u.concept}</code>
-                  <input list="resolution-answers" value={resolutions[u.concept] ?? ""} placeholder="hub name, NEW, same_as_candidate, unresolved"
-                    onChange={(e) => setResolutions({ ...resolutions, [u.concept]: e.target.value })}
-                    className="w-72 rounded-md border border-line bg-pane-2 px-2 py-1 font-mono text-xs" aria-label={`resolution for ${u.concept}`} />
-                </div>
+                <code className="font-mono">{u.concept}</code>
                 {u.evidence ? <p className="text-xs text-ink-faint whitespace-pre-wrap">{typeof u.evidence === "string" ? u.evidence : JSON.stringify(u.evidence)}</p> : null}
               </li>
             ))}
           </ul>
-          <datalist id="resolution-answers">{answers.map((a) => <option key={a} value={a} />)}</datalist>
         </Section>
       ) : null}
 
@@ -295,6 +300,7 @@ export function ReviewPerspective({ run, checkpoint, onDecide, busy, error }: {
                       </select>
                     </label>
                   ) : <p className="mt-1 font-mono text-xs text-ink-dim">{g.paths.length > 1 ? `${g.paths[0]} — and ${g.paths.length - 1} more with other ends` : g.paths[0]}</p>}
+                  {g.notes[chosen] ? <p role="note" className="mt-1 text-xs text-ink-dim">This path {g.notes[chosen]} — a row needs one key of the hub in both roles.</p> : null}
                   {g.evidence.map((e, i) => <p key={i} className="mt-1 text-xs text-ink-faint">{e}</p>)}
                 </li>
               );
@@ -306,6 +312,7 @@ export function ReviewPerspective({ run, checkpoint, onDecide, busy, error }: {
       {pendingBindings.length > 0 ? (
         <Section title="Stage bindings — relations no rule could bind">
           <p className="text-xs text-ink-dim">Each stage below reads a relation that does not exist until someone provides it. Name the declared relation it should read — the CLI's <code className="font-mono">--bind</code> — and, where the relation carries a key under another name, the alias <code className="font-mono">STAGE_COLUMN=column</code>. Left empty, the stage stays inferred and the review queue says so.</p>
+          <p className="mt-1 text-xs text-ink-dim">An alias must name a column of the same meaning as the stage column — the hub's key under another name. An id where the hub is keyed on a number is accepted, builds, and joins no hub row; only the build's link-key tests (<code className="font-mono">models/raw_vault/link_keys.yml</code>) then warn. Where the relation carries only an id, leave the stage unbound: the remedy is the foreign key, declared in the source schema or inferred and allowed at the resolution checkpoint.</p>
           <ul className="mt-2 grid gap-2">
             {pendingBindings.map((b) => {
               const value = bindings[b.stage] ?? { relation: "", aliases: "" };
@@ -361,7 +368,7 @@ export function ReviewPerspective({ run, checkpoint, onDecide, busy, error }: {
                       {item.group && item.group !== "general" ? <Pill>{item.group}</Pill> : null}
                     </div>
                     {item.detail ? <p className="mt-1 text-xs text-ink-dim whitespace-pre-wrap">{item.detail}</p> : null}
-                    {!atResolution && item.kind === "mapping_unresolved" && item.asset ? (
+                    {!atResolution && item.kind === "review_flag" && item.group === MAPPING_UNRESOLVED_GROUP && item.asset ? (
                       <label className="mt-2 flex items-center gap-2 text-xs">
                         <span className="text-ink-faint">reads</span>
                         <input value={mappings[item.asset] ?? ""} placeholder="TABLE.COLUMN" aria-label={`source for ${item.asset}`}

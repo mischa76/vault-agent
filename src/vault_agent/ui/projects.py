@@ -15,7 +15,7 @@ from pydantic import BaseModel, field_validator
 from vault_agent.config import LLMOptions, Settings, get_settings
 from vault_agent.rules.naming import NamingProfile
 from vault_agent.rules.platforms import DEFAULT_TARGET_PLATFORM, TargetPlatform
-from vault_agent.source_schema import load_source_schemas
+from vault_agent.source_schema import parse_source_schemas
 
 FileKind = Literal["requirements", "schema", "profiling"]
 _ALLOWED: dict[str, set[str]] = {
@@ -58,6 +58,14 @@ class ProjectSettings(BaseModel):
     anthropic_base_url: str | None = None
     # WP114 (C3): the naming profile the project's runs generate under; None = the house style.
     naming: NamingProfile | None = None
+    # C59 (ADR-0022): the project's runs track deliveries (the CLI's --track-deliveries); None =
+    # not pinned — a run is then off unless it extends a vault that has it.
+    track_deliveries: bool | None = None
+
+    @field_validator("track_deliveries")
+    @classmethod
+    def _unchecked_is_not_pinned(cls, value: bool | None) -> bool | None:
+        return value or None
 
     @field_validator("primary_model", "heavy_model", "anthropic_base_url", mode="before")
     @classmethod
@@ -111,6 +119,24 @@ def environment_facts() -> dict[str, Any]:
 
 class ProjectConflictError(ProjectError):
     """WP112: a deletion a rule refuses (409) — what depends on the thing is named."""
+
+
+class InputInUseError(ProjectConflictError):
+    """C50: an input a run has read would be replaced. The refusal carries what a caller needs
+    as fields — the name, the runs that read it, a name that is free — and the message repeats
+    them for a reader."""
+
+    def __init__(self, name: str, readers: list[str], free_name: str) -> None:
+        self.name, self.readers, self.free_name = name, readers, free_name
+        super().__init__(
+            f"input file {name!r} is kept: run(s) {', '.join(readers)} read it, and their "
+            f"record and CLI equivalent name it — store this one under another name "
+            f"({free_name!r} is free), or delete the run(s) first"
+        )
+
+
+# C50: a name's count — `schema_2.yml`, `schema_3.yml`; one or two digits, so a year stays a name.
+_NUMBERED = re.compile(r"(?P<stem>.+)_(?P<n>\d{1,2})")
 
 
 class ProjectStore:
@@ -212,6 +238,7 @@ class ProjectStore:
                 "heavy_model": stored.heavy_model or env["heavy_model"],
                 "anthropic_base_url": stored.anthropic_base_url or env["anthropic_base_url"],
                 "naming": stored.naming_profile().model_dump(),  # WP114
+                "track_deliveries": bool(stored.track_deliveries),  # C59
             },
             "environment": env,
         }
@@ -233,6 +260,39 @@ class ProjectStore:
             str(m.get("id")) for m in self._run_metas(project_id)
             if name in (m.get("requirements"), m.get("schema"), m.get("profiling"))
         ]
+
+    def free_name(self, project_id: str, name: str) -> str:
+        """The next numbered form of ``name`` that is neither listed, nor on disk, nor named by
+        a run (`schema.yml` → `schema_2.yml`; `schema_2.yml` → `schema_3.yml`)."""
+        data = self._read(project_id)
+        stem, suffix = Path(name).stem, Path(name).suffix
+        count = 1
+        if numbered := _NUMBERED.fullmatch(stem):
+            stem, count = numbered["stem"], int(numbered["n"])
+        taken = {f["name"] for f in data["files"]}
+        for meta in self._run_metas(project_id):
+            taken.update(str(meta.get(k)) for k in ("requirements", "schema", "profiling"))
+        inputs = self.root / project_id / "inputs"
+        while True:
+            count += 1
+            candidate = f"{stem}_{count}{suffix}"
+            if candidate not in taken and not (inputs / candidate).exists():
+                return candidate
+
+    def refuse_replacing(
+        self, project_id: str, name: str, content: str | None = None
+    ) -> None:
+        """C50: raise where storing ``name`` would replace an input a run of the project has
+        read. With the ``content`` at hand the same text is no replacement; without it — a
+        route that would have to read a database to know — the name alone decides."""
+        target = self._dir(project_id) / "inputs" / name
+        if Path(name).name != name or not target.is_file():
+            return
+        if content is not None and target.read_bytes() == content.encode("utf-8"):
+            return
+        readers = self.readers_of(project_id, name)
+        if readers:
+            raise InputInUseError(name, readers, self.free_name(project_id, name))
 
     def extenders_of(self, run_id: str) -> builtins.list[str]:
         """Every run in the store, any project, that extends ``run_id`` (`existing_run`)."""
@@ -292,7 +352,10 @@ class ProjectStore:
         self, project_id: str, kind: FileKind, name: str, content: str, *,
         command: str | None = None,
     ) -> dict[str, Any]:
-        """Store an input file; a schema (or profiling) file must pass the house loader first."""
+        """Store an input file. A schema must pass the house loader first, and it is judged as
+        text: nothing is written before it loads, so a refusal leaves an input of the same name
+        as it was (C77). An input a run has read is not replaced (C50): another text under its
+        name is refused, the same text changes nothing and answers with the entry on record."""
         data = self._read(project_id)
         safe = Path(name).name
         if safe != name or not safe:
@@ -301,17 +364,19 @@ class ProjectStore:
             raise ProjectError(
                 f"{safe}: a {kind} file must be one of {sorted(_ALLOWED[kind])}"
             )
-        target = self.root / project_id / "inputs" / safe
-        target.write_text(content, encoding="utf-8")
         if kind == "schema":
             try:
-                tables = load_source_schemas(target)
+                tables = parse_source_schemas(content, origin=safe)
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
-                target.unlink(missing_ok=True)
-                raise ProjectError(f"{safe}: {exc}") from exc
+                raise ProjectError(str(exc)) from exc
             if not tables:
-                target.unlink(missing_ok=True)
                 raise ProjectError(f"{safe}: the schema declares no tables")
+        target = self.root / project_id / "inputs" / safe
+        self.refuse_replacing(project_id, safe, content)
+        kept = next((f for f in data["files"] if f["name"] == safe), None)
+        if kept is not None and target.is_file() and self.readers_of(project_id, safe):
+            return cast(dict[str, Any], kept)  # the same text: nothing to write
+        target.write_text(content, encoding="utf-8")
         entry: dict[str, Any] = {
             "kind": kind, "name": safe, "bytes": len(content.encode("utf-8")),
         }

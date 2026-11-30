@@ -1,0 +1,49 @@
+spec-version: 1.0.0
+name: ContactType
+namespace: source
+dataAssetResourceName: datastore://source/ContactType
+doc: Reference data listing the types of business contact roles (e.g. a role a person
+  plays for a business entity). Staged from the source ContactType table; the contract
+  enforces the declared schema, the business key (ContactTypeID) and its not-null
+  constraint. Ownership and agreement are to be confirmed at the human-in-the-loop
+  checkpoint.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: ContactTypeID
+  description: Identifier of the contact type; business key for the ContactType asset.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: Name
+  description: Name of the contact type (the role label).
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: string
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the source record was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

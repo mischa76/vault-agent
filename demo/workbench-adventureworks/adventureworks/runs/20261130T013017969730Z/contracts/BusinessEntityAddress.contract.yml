@@ -1,0 +1,76 @@
+spec-version: 1.0.0
+name: BusinessEntityAddress
+namespace: source
+dataAssetResourceName: datastore://source/BusinessEntityAddress
+doc: Staging asset linking a business entity to an address with a given address type
+  (a many-to-many association between BusinessEntity, Address and AddressType). The
+  contract enforces the declared schema, business-key uniqueness and not-null rules;
+  value-level semantics are advisory.
+owner:
+  name: John Doe
+  email: john.doe@acme.com
+schema:
+- name: BusinessEntityID
+  description: Identifier of the business entity (e.g. person, store or vendor) the
+    address is associated with. References BusinessEntity.BusinessEntityID.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: AddressID
+  description: Identifier of the address linked to the business entity. References
+    Address.AddressID.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: AddressTypeID
+  description: Identifier of the type of address (e.g. billing, home, shipping) for
+    this association. References AddressType.AddressTypeID.
+  examples: []
+  constraints:
+    primaryKey: true
+    data_type: integer
+    enum: []
+    is_nullable: false
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: rowguid
+  description: Globally unique identifier (GUID) for the row, used by the source system
+    for replication.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard
+- name: ModifiedDate
+  description: Date and time the source row was last modified.
+  examples: []
+  constraints:
+    primaryKey: false
+    data_type: string
+    enum: []
+    is_nullable: true
+    is_updatable: true
+    precision: null
+  semantics: []
+  failure_mode: hard

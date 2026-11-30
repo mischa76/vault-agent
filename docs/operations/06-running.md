@@ -201,6 +201,7 @@ vault-agent [--debug] run <input_doc> [OPTIONS]
 | `--pit / --no-pit` | off | WP91 (ADR-0016): generate a point-in-time table per hub with two or more descriptive satellites under `models/business_vault/` (9.7); needs both bounds below. Off, every artifact is what it was |
 | `--bridge <path>` (repeatable) | — | WP115 (ADR-0016): generate a bridge along `hub,link,hub[,link,hub…]` (a role as `hub:role`) under `models/business_vault/` (9.7); needs both bounds below. Paths the run proposes from the requirements are decided at sign-off (`resume --bridge` / `--no-bridge`, chapter 7) |
 | `--as-of-start <YYYY-MM-DD>` · `--as-of-end <YYYY-MM-DD>` · `--as-of-grain day\|month` | — · — · `day` | The as-of spine every PIT and bridge reads: start inclusive, end exclusive (`dbt_utils.date_spine`); `--pit` or `--bridge` without both is a usage error, no LLM token spent |
+| `--track-deliveries / --no-track-deliveries` | off; an extension keeps its vault's choice | C59 (ADR-0022): generate a tracking table per satellite — AutomateDV's `xts`, which load delivered which key — under `models/raw_vault/` and a last-seen view per hub or link under `models/business_vault/` (9.8). Needs no bounds. Off, every artifact is what it was; with `--existing`, a vault generated with it keeps it unless `--no-track-deliveries` is given |
 | `--write / --no-write` | write | Write **artifacts** to disk. Run state (checkpoint, `pending.json`, trace) is written regardless — a paused `--no-write` run must stay resumable |
 | `--trace / --no-trace` | trace | LLM transcript under `.vault-agent/traces/` (10.2) |
 | `--interactive / --no-interactive` | auto | Checkpoint prompt in-terminal; auto = only when run in a TTY |
@@ -279,7 +280,13 @@ vault-agent [--debug] resume [--out <dir>] [DECISION FLAGS] [--discard]
 Resume reattaches to the unfinished thread recorded in `pending.json` under `--out`
 (default `output`) — same shell or days later, the checkpoint is on disk. `pending.json`
 is **single-slot**: one unfinished run per output directory (concurrent runs into one
-`--out` are unsupported).
+`--out` are unsupported). While `resume` works on the thread the pointer carries `answering` —
+since when, which process, which machine, set by a terminal or by the workbench — until the outputs of the
+next pause are written; a workbench serving the folder shows the run as being worked on and takes no
+decision for it, and a second `resume` (the discard included) is refused with exit 1 for as long as that
+process lives. A mark left by a process that has ended — a `resume` stopped at work, a workbench that went
+down — makes the next `resume` a continue: it says so, runs the thread to its next checkpoint, and does
+**not** apply an answer given with the command (14.5).
 
 **A paused run** (`phase: paused` — the HITL checkpoint). With **decision flags**
 (`--owner`, `--accept`, `--map`, `--mappings`, `--link`, `--key` — semantics in chapter 7) it applies the
@@ -293,6 +300,11 @@ not paid for twice. If the continued run reaches the HITL checkpoint it is handl
 as above (flags apply immediately, a TTY prompts, a pipe prints the instructions). A run
 not worth continuing is thrown away with `--discard`, which deletes the checkpoint thread
 and `pending.json` (artifacts already written are untouched).
+
+**In a workbench's run folder** (one that holds the workbench's `run.json`) `resume` leaves two things more,
+so that the workbench can follow the run (14.5): the final state beside the trace when it finalises, and its
+own command in the record — the flags as given, or the flags that say what was typed at the prompt. A plain
+output directory gets neither.
 
 `resume` takes `--write/--no-write` with the same artifacts-only meaning: a run paused
 under `--no-write` says so in its pause message, because resuming **does** write unless you

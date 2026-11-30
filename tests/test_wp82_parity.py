@@ -32,6 +32,7 @@ RUN = {
     "heavy_model": "heavy_model",
     "anthropic_base_url": "anthropic_base_url",
     "naming_profile": "naming",  # WP114: a file on the CLI, the profile object in the body
+    "track_deliveries": "track_deliveries",  # C59: per run on the CLI, a project pin (or per run)
     "out": PROCESS,
     "write": PROCESS,
     "trace": PROCESS,

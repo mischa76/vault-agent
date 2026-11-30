@@ -33,7 +33,13 @@ def load_source_schemas(path: Path) -> list[SourceTable]:
     ``ValueError`` (naming the file and the problem) on a malformed document or entry so
     the CLI can surface it as a clean exit rather than silently dropping a bad schema. An
     empty or ``null`` document yields ``[]`` (treated as "no schema": inert)."""
-    raw = path.read_text(encoding="utf-8")
+    return parse_source_schemas(path.read_text(encoding="utf-8"), origin=path)
+
+
+def parse_source_schemas(raw: str, *, origin: object) -> list[SourceTable]:
+    """The same reading, of a text that is not (yet) a file: ``origin`` is what a message
+    calls it. A caller that must not write what does not load judges the text first (C77)."""
+    path = origin
     try:
         document: Any = yaml.safe_load(raw)
     except yaml.YAMLError as exc:
