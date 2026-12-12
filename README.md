@@ -258,8 +258,10 @@ a full AdventureWorks build.
 bare `numeric` would be `DECIMAL(10,0)` there and truncate fractions) and names the adapter.
 **Verified since 2026-10-16** (WP72): the bank demo, a real run's output, and the whole AdventureWorks
 chain built on a Databricks SQL warehouse. The adapter lives in its own extra, `demo-databricks`
-(dbt-core 1.11 + dbt-databricks 1.12), which cannot be installed together with the PostgreSQL extra
-`demo` — use a second environment ([`demo/bank_databricks/`](demo/bank_databricks/README.md)).
+(dbt-core 1.11 + dbt-databricks 1.13), which cannot be installed together with the PostgreSQL extra
+`demo` — use a second environment ([`demo/bank_databricks/`](demo/bank_databricks/README.md)). The builds
+named here ran on dbt-databricks 1.12; the extra moved to 1.13 on 2026-12-11 for a security fix in a
+dependency, and the bank demo was built again on it on 2026-12-12.
 
 #### Other AutomateDV platforms
 

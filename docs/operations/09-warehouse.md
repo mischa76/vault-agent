@@ -355,7 +355,8 @@ consistently.
 
 **Databricks** — selectable since WP35 (2026-09-11); **verified on the bank demo since
 2026-10-16** (WP72 stage 1: `demo/bank_databricks/` on a Free Edition serverless warehouse,
-dbt-databricks 1.12.5, `PASS=36`, idempotent, end-dating closes, `BALANCE` intact) **and for a
+dbt-databricks 1.12.5, `PASS=36`, idempotent, end-dating closes, `BALANCE` intact; again on dbt-databricks
+1.13.1 on 2026-12-12 with the same results) **and for a
 real run's output since the same day** (WP72 stage 2: the person step generated with
 `--target-platform databricks`, the 13 AdventureWorks tables in `workspace.person`, `PASS=48`,
 every hub equal to its source's distinct keys — 2026-10-16); **the five-step
@@ -379,7 +380,7 @@ the metastore quota:** dropped tables and views stay counted for their seven-day
 every `CREATE OR REPLACE VIEW` leaves a dropped copy (`SHOW TABLES DROPPED IN <schema>` shows them), so
 the 500 is a budget of creations per week — one whole AdventureWorks vault (340 objects) beside the 83
 source and demo objects; a second build in the same week is refused with „estimated count: 754“ while
-`information_schema` counts 83 (2026-10-18). Probe with one `CREATE TABLE` first. dbt-databricks without a `unique_key` merges `on FALSE`, i.e. appends,
+`information_schema` counts 83 (2026-10-18). Probe with one `CREATE TABLE` first. A Free Edition workspace left unused for weeks is refused as inactive — every session and warehouse start answers „Cannot create the resource" (reason `INACTIVE`) — until its owner signs in; for a few minutes after that the warehouse may still report serverless compute as disabled (2026-12-12). dbt-databricks without a `unique_key` merges `on FALSE`, i.e. appends,
 so no incremental-strategy setting is generated. Selecting it changes two things — seed types use the native spellings
 (`string` instead of `varchar`, which needs a length there; `decimal(38,18)` instead of
 `numeric`, whose platform default `DECIMAL(10,0)` would silently truncate fractions) and

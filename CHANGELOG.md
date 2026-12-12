@@ -16,6 +16,22 @@ here; tags start with 0.13.0.
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-12
+
+A patch release that closes six security advisories in dependencies; the generated output does not change.
+The Databricks extra moves to dbt-databricks 1.13, built again on a Databricks SQL warehouse; the workbench's
+frontend takes a fixed dompurify. Nothing else changed since 0.13.1.
+
+### Security
+
+- The `demo-databricks` extra installs dbt-databricks 1.13 (was 1.12) and with it a Databricks SQL connector
+  that admits oauthlib 4: the lock moves oauthlib from 3.3.1 to 4.0.1, which closes four advisories (two high).
+  Every 1.12 release capped the connector below the first version that allows oauthlib 4. dbt-core stays 1.11.
+  Built on a Databricks SQL warehouse (2026-12-12): the bank demo with the new adapter, PASS=36 of 36, a second
+  build inserting nothing, the effectivity satellite's end-dating and the decimal balances as on 1.12.
+- The workbench's frontend lock moves dompurify, which mermaid pulls in, from 3.4.17 to 3.5.0 (two advisories,
+  one high); mermaid is unchanged.
+
 ## [0.13.1] - 2026-11-30
 
 A patch release with one correction of wrong data: a link participant of blanks dropped its link row, where a
