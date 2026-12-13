@@ -24,6 +24,8 @@ env/
 
 # IDEs
 .vscode/
+# Visual Studio's folder state — once shipped a local path in every wheel (2026-12-13)
+.vs/
 .idea/
 *.swp
 *.swo

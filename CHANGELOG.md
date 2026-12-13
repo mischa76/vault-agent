@@ -16,6 +16,20 @@ here; tags start with 0.13.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- A release's wheel now carries the workbench frontend. `uv build` builds the wheel from the sdist, and the
+  gitignored bundle was named as an artifact for the wheel only, so no released wheel up to 0.13.2 held it:
+  installed from a release, `vault-agent ui` served only the API. The sdist names it too, and the release
+  workflow refuses a wheel without it. Takes effect with the next release.
+
+### Removed
+
+- An editor's state folder (`src/vault_agent/.vs/`, Visual Studio) had been tracked since 2026-10-11 and so shipped
+  inside the package of every release; one of its files held the absolute Windows path of a developer's checkout.
+  It is removed and ignored. The wheels and sdists of 0.13.0, 0.13.1 and 0.13.2 attached to their releases were
+  rebuilt from their tags without it (2026-12-13); nothing else in them changed.
+
 ## [0.13.2] - 2026-12-12
 
 A patch release that closes six security advisories in dependencies; the generated output does not change.

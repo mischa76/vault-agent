@@ -51,3 +51,17 @@ def test_cli_version_flag_prints_it() -> None:
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0
     assert result.stdout.strip() == f"vault-agent {_pyproject_version()}"
+
+
+def test_the_frontend_bundle_reaches_the_wheel_through_the_sdist() -> None:
+    """`uv build` builds the wheel from the sdist. The bundle is gitignored, so hatch leaves it out
+    of any target that does not name it as an artifact: named for the wheel alone, it never reached
+    a released wheel (0.13.0–0.13.2 carried no `ui/static/`, found 2026-12-13). Both targets name
+    it; the release workflow also refuses a wheel without `ui/static/index.html`."""
+    data = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    targets = data["tool"]["hatch"]["build"]["targets"]
+    bundle = "src/vault_agent/ui/static/**"
+    assert bundle in targets["wheel"].get("artifacts", [])
+    assert bundle in targets.get("sdist", {}).get("artifacts", [])
+    workflow = (_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert "vault_agent/ui/static/index.html" in workflow

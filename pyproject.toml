@@ -99,6 +99,11 @@ packages = ["src/vault_agent"]
 # otherwise honour the ignore file and leave it out of the wheel.
 artifacts = ["src/vault_agent/ui/static/**"]
 
+# `uv build` builds the wheel from the sdist, so the bundle must be in the sdist too — named for
+# the wheel alone, it reached no released wheel up to 0.13.2 (2026-12-13).
+[tool.hatch.build.targets.sdist]
+artifacts = ["src/vault_agent/ui/static/**"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

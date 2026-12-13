@@ -45,7 +45,11 @@ jobs:
         working-directory: frontend
         run: npm ci --no-audit --no-fund && npm run build
       - name: Build
-        run: uv build
+        # The wheel is built from the sdist; it must carry the workbench bundle (2026-12-13: no
+        # released wheel up to 0.13.2 did).
+        run: |
+          uv build
+          python3 -c "import glob, sys, zipfile; n = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist(); sys.exit(0 if 'vault_agent/ui/static/index.html' in n else 'the wheel carries no workbench bundle')"
       - name: Release notes from CHANGELOG
         run: |
           python3 - "$GITHUB_REF_NAME" > notes.md <<'PY'
