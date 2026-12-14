@@ -3356,7 +3356,7 @@ wheels = [
 
 [[package]]
 name = "vault-agent"
-version = "0.13.2"
+version = "0.13.3"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },

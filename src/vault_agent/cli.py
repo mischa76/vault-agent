@@ -8,6 +8,7 @@ The artifact-writing logic lives in ``write_outputs`` (a pure function) so it ca
 without the graph or an API key; the ``run`` command wires the graph to it.
 """
 import asyncio
+import importlib.util
 import json
 import logging
 import os
@@ -51,7 +52,7 @@ from vault_agent.bindings import (
     parse_bind,
     pending_stage_bindings,
 )
-from vault_agent.config import LLMOptions, source_url_from_environment
+from vault_agent.config import SOURCE_URL_ENV, LLMOptions, source_url_from_environment
 from vault_agent.existing_model import (
     BRIDGE_DECISIONS_FILENAME,
     DV_MODEL_FILENAME,
@@ -80,7 +81,6 @@ from vault_agent.rules.key_decision import pending_key_decisions
 from vault_agent.rules.naming import NamingProfile
 from vault_agent.rules.platforms import DEFAULT_TARGET_PLATFORM, TargetPlatform
 from vault_agent.source_schema import load_source_schemas
-from vault_agent.source_schema_reader import SOURCE_URL_ENV
 from vault_agent.state import (
     RESOLUTION_SAME_AS,
     BridgeProposal,
@@ -2897,6 +2897,8 @@ def source_schema_command(
     Metadata only — tables, columns with type and nullability, comments, primary and unique
     keys, foreign keys — transcribed into the file `run --source-schema` reads. No row is read.
     The driver for the dialect is yours to install (manual 6.1)."""
+    console = Console()
+    _require_catalogue_extra(console)
     from vault_agent.source_schema_reader import (
         SourceDriverMissingError,
         SourceError,
@@ -2905,7 +2907,6 @@ def source_schema_command(
         produce_source_schema,
     )
 
-    console = Console()
     source_url = url or source_url_from_environment()
     if not source_url:
         console.print(
@@ -2939,6 +2940,19 @@ def _print_unknown_schemas(console: Console, exc: Any) -> None:
     """The schema refusal as the commands always printed it (WP96/WP98)."""
     what, _, sees = str(exc).partition(". This connection sees: ")
     console.print(f"[bold red]{what}.[/bold red] This connection sees: {sees}")
+
+
+def _require_catalogue_extra(console: Console) -> None:
+    """The three commands that read a source database need SQLAlchemy, the `catalogue` extra;
+    every other command runs without it. Asked before the readers are imported, so a wheel
+    installed without the extra gets this line, not a traceback (2026-12-14)."""
+    if importlib.util.find_spec("sqlalchemy") is None:
+        console.print(
+            "[bold red]This command needs the `catalogue` extra (SQLAlchemy):[/bold red] "
+            "pip install 'vault-agent\\[catalogue]', or uv sync --extra catalogue in a checkout "
+            "(manual 4)."
+        )
+        raise typer.Exit(code=1)
 
 
 def _print_source_error(
@@ -2989,6 +3003,8 @@ def infer_keys_command(
 
     This command reads rows. The proposer reads the inferences as proposals with provenance
     `inferred`; `--accept` declines them, `--link Table.Column` builds one. Manual 6.1, 7."""
+    console = Console()
+    _require_catalogue_extra(console)
     from vault_agent.key_inference import (
         CANDIDATE_TIERS,
         produce_inferred_keys,
@@ -3001,7 +3017,6 @@ def infer_keys_command(
         hidden_url,
     )
 
-    console = Console()
     source_url = url or source_url_from_environment()
     if not source_url:
         console.print(
@@ -3094,6 +3109,8 @@ def profile_command(
     columns) are selectable; `--examples` is off by default. A column the database refuses is
     omitted and named, never zeroed. The driver for the dialect is yours to install (manual 6.1);
     the data boundary is manual 10.7."""
+    console = Console()
+    _require_catalogue_extra(console)
     from vault_agent.profiler import (
         UnknownChecksError,
         UnknownTablesError,
@@ -3107,7 +3124,6 @@ def profile_command(
         hidden_url,
     )
 
-    console = Console()
     source_url = url or source_url_from_environment()
     if not source_url:
         console.print(

@@ -141,6 +141,12 @@ def get_settings() -> Settings:
     return Settings()
 
 
+# The source database's variable. Here, not in `source_schema_reader` (which re-exports it): that
+# module imports SQLAlchemy, the `catalogue` extra, and the CLI reading the name from it started no
+# command without the extra (2026-12-14).
+SOURCE_URL_ENV = "VAULT_AGENT_SOURCE_URL"
+
+
 def source_url_from_environment() -> str | None:
     """`VAULT_AGENT_SOURCE_URL` from the process environment, else from `.env` in the working
     directory — the file the settings model reads its own fields from. The variable is no
@@ -150,7 +156,7 @@ def source_url_from_environment() -> str | None:
 
     from dotenv import dotenv_values
 
-    value = os.environ.get("VAULT_AGENT_SOURCE_URL")
+    value = os.environ.get(SOURCE_URL_ENV)
     if value:
         return value
-    return dotenv_values(".env").get("VAULT_AGENT_SOURCE_URL") or None
+    return dotenv_values(".env").get(SOURCE_URL_ENV) or None

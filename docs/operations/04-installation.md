@@ -34,14 +34,15 @@ optional extras exist and are needed only for what their names say:
 uv sync --extra demo    # dbt-core + dbt-postgres (~1.9) — for chapter 9 builds
 uv sync --extra demo-databricks   # dbt-core 1.11 + dbt-databricks 1.13 — a Databricks target (9.6). Conflicts with `demo`: one or the other, never both
 uv sync --extra eval    # langsmith — ONLY for the optional eval upload (11.5)
-uv sync --extra catalogue   # SQLAlchemy — `vault-agent source-schema` and `vault-agent profile`, the declared schema and the profiling evidence read from a source database (6.1)
+uv sync --extra catalogue   # SQLAlchemy — `vault-agent source-schema`, `infer-keys` and `profile`, the declared schema, inferred keys and profiling evidence read from a source database (6.1)
 ```
 
 `catalogue` brings the reflection library, not the driver: `psycopg2` comes with `demo`
 (PostgreSQL); for another source install its SQLAlchemy driver into the same environment
 (`pyodbc` or `pymssql` for SQL Server, `oracledb`, `ibm_db_sa`, `sqlalchemy-hana`,
 `snowflake-sqlalchemy`, `databricks-sqlalchemy`, `sqlalchemy-bigquery`). The command names the
-missing driver when the URL asks for one that is not there. Only PostgreSQL is measured
+missing driver when the URL asks for one that is not there. Without the extra, those three
+commands name it and exit 1; every other command, the workbench included, runs (2026-12-14). Only PostgreSQL is measured
 (WP96, 2026-10-30); every other dialect is SQLAlchemy's or its vendor's, unverified here.
 
 The CLI entry point is `vault-agent` (run through `uv run vault-agent …` or activate

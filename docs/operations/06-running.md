@@ -59,8 +59,8 @@ the primary key, unique constraints and unique indexes, foreign keys with their 
 into exactly the file `--source-schema` reads, with a header naming the connection
 (password hidden). Nothing is inferred and no row is read (10.7); the file is yours to
 edit afterwards. Two reads of one catalogue give one byte-identical file. Without
-`--schema` the command lists the schemas the connection sees and exits 2; a missing driver
-or a refused connection exits 1. A type the dialect has no class for is declared empty
+`--schema` the command lists the schemas the connection sees and exits 2; a missing driver,
+a missing `catalogue` extra (4) or a refused connection exits 1. A type the dialect has no class for is declared empty
 and named on stderr, never guessed — except the ones the reader registers per vendor
 (PostgreSQL `xml`), spelled as the catalogue spells them. The source types of a
 customer's catalogue are the warehouse's problem only where a stage casts (9.3); the gates

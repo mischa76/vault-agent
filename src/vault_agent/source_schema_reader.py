@@ -22,13 +22,12 @@ from typing import TYPE_CHECKING, Any, Protocol
 import yaml
 from sqlalchemy.types import UserDefinedType
 
+from vault_agent.config import SOURCE_URL_ENV as SOURCE_URL_ENV
 from vault_agent.state import ForeignKeyRef, SourceColumn, SourceTable
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Dialect, Engine, Inspector
     from sqlalchemy.sql.type_api import TypeEngine
-
-SOURCE_URL_ENV = "VAULT_AGENT_SOURCE_URL"
 
 
 @dataclass(frozen=True)
